@@ -1,0 +1,777 @@
+package com.jobmate.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jobmate.app.automation.EngineStateHolder
+import com.jobmate.app.core.Account
+import com.jobmate.app.core.ApplicationRecord
+import com.jobmate.app.core.FilterProfile
+import com.jobmate.app.core.ApplyStatus
+import com.jobmate.app.core.Formatters
+import com.jobmate.app.core.LoadedData
+import com.jobmate.app.core.LoopMath
+import com.jobmate.app.core.Platform
+import com.jobmate.app.core.sanitizeJobText
+import com.jobmate.app.core.Task
+import com.jobmate.app.core.TaskStatus
+import com.jobmate.app.ui.components.EmptyState
+import com.jobmate.app.ui.components.IosButton
+import com.jobmate.app.ui.components.IosButtonStyle
+import com.jobmate.app.ui.components.IosCard
+import com.jobmate.app.ui.components.IosDialog
+import com.jobmate.app.ui.components.IosIconButton
+import com.jobmate.app.ui.components.IosPill
+import com.jobmate.app.ui.components.IosRow
+import com.jobmate.app.ui.components.IosProgress
+import com.jobmate.app.ui.components.IosSearchField
+import com.jobmate.app.ui.components.IosSegmented
+import com.jobmate.app.ui.components.LargeTitle
+import com.jobmate.app.ui.theme.Ios
+import kotlinx.coroutines.launch
+
+@Composable
+fun TasksScreen(
+    data: LoadedData,
+    engine: EngineStateHolder.ViewState,
+    segment: Int,
+    onSegmentChange: (Int) -> Unit,
+    platformFilter: Int,
+    onPlatformFilterChange: (Int) -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onNewTask: () -> Unit,
+    onEditTask: (Long) -> Unit,
+    onOpenChat: (Long) -> Unit,
+) {
+    val app = rememberApp()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val colors = Ios.colors
+    var pendingDelete by remember { mutableStateOf<Task?>(null) }
+    var pendingSwitch by remember { mutableStateOf<Task?>(null) }
+    val platformTasks = data.tasks.filter { task ->
+        when (platformFilter) {
+            1 -> data.account(task.accountId)?.platform == Platform.BOSS
+            2 -> data.account(task.accountId)?.platform == Platform.ZHAOPIN
+            else -> true
+        }
+    }
+    val filteredTasks = platformTasks.filter { taskMatches(it, data, searchQuery) }
+    val platformApplications = data.applications.filter { record ->
+        when (platformFilter) {
+            1 -> record.platform == Platform.BOSS
+            2 -> record.platform == Platform.ZHAOPIN
+            else -> true
+        }
+    }
+    val filteredApplications = platformApplications.filter { applicationMatches(it, searchQuery) }
+
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LargeTitle("海投", modifier = Modifier.weight(1f))
+            if (segment == 0) {
+                IosIconButton(Icons.Filled.Add, "新建任务", onClick = onNewTask)
+            }
+        }
+        IosCard(Modifier.padding(horizontal = 16.dp)) {
+            Column(
+                Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IosSearchField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = if (segment == 0) "搜索任务" else "搜索投递记录",
+                )
+                IosSegmented(
+                    options = listOf("任务", "投递记录"),
+                    selectedIndex = segment,
+                    onSelect = { onSegmentChange(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PlatformFilterBar(selected = platformFilter, onSelect = onPlatformFilterChange)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (segment == 0) "共 ${filteredTasks.size} 个任务" else "共 ${filteredApplications.size} 条投递记录",
+            fontSize = 12.sp,
+            color = colors.secondary,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+
+        if (segment == 0) {
+            if (filteredTasks.isEmpty()) {
+                Column {
+                    EmptyState(
+                        icon = Icons.Filled.List,
+                        title = when {
+                            data.tasks.isEmpty() -> "还没有海投任务"
+                            searchQuery.isNotBlank() -> "未找到匹配的任务"
+                            else -> "当前平台下暂无任务"
+                        },
+                        message = when {
+                            data.tasks.isEmpty() -> "创建任务后，应用会在招聘 App 中按关键词浏览职位、一键投递，并同时发送你的快捷打招呼短语。"
+                            searchQuery.isNotBlank() -> "换个关键词试试，或清空搜索条件。"
+                            else -> "切换到其他平台，或选择「全部平台」查看全部任务。"
+                        },
+                    )
+                    if (data.tasks.isEmpty()) {
+                        IosButton(
+                            text = "新建任务",
+                            onClick = onNewTask,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(filteredTasks, key = { it.id }) { task ->
+                        val account = data.account(task.accountId)
+                        TaskCard(
+                            task = task,
+                            account = account,
+                            filterProfile = data.filterProfile(task.filterProfileId),
+                            accountEnabled = account?.enabled == true,
+                            canSwitchAccount = !engine.running,
+                            onSwitchAccount = {
+                                if (engine.running) context.toast("任务运行中，请先暂停再切换账号") else pendingSwitch = task
+                            },
+                            running = engine.running && engine.taskId == task.id,
+                            engineBusy = engine.running,
+                            onStart = {
+                                if (engine.running) {
+                                    context.toast("已有任务在运行")
+                                } else {
+                                    app.engine.startTask(task.id)
+                                    context.toast("已开始：${task.name}")
+                                }
+                            },
+                            onPause = {
+                                app.engine.pauseTask(task.id)
+                                context.toast("正在暂停…")
+                            },
+                            onEdit = { onEditTask(task.id) },
+                            onDelete = { pendingDelete = task },
+                        )
+                    }
+                }
+            }
+        } else {
+            ApplicationsList(data, filteredApplications, searchQuery, onOpenChat)
+        }
+    }
+
+    pendingSwitch?.let { task ->
+        IosDialog(
+            title = "切换投递平台",
+            onDismiss = { pendingSwitch = null },
+            onConfirm = { pendingSwitch = null },
+            confirmText = "完成",
+        ) {
+            Text(
+                "选择投递平台与账号。切换到不同平台时会自动移除原平台的筛选方案。",
+                fontSize = 13.sp, color = colors.secondary, lineHeight = 19.sp,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Platform.entries.forEach { platform ->
+                    val accountsOfPlatform = data.accounts.filter { it.platform == platform && it.enabled }
+                    val tint = platformTint(platform)
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .background(tint.copy(alpha = 0.10f))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
+                            Spacer(Modifier.width(6.dp))
+                            Text(platform.label, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = tint)
+                        }
+                        if (accountsOfPlatform.isEmpty()) {
+                            Text("未添加启用账号", fontSize = 11.sp, color = colors.secondary)
+                        } else {
+                            accountsOfPlatform.forEach { acc ->
+                                val selected = acc.id == task.accountId
+                                Column(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) colors.card else colors.card.copy(alpha = 0.55f))
+                                        .clickable {
+                                            pendingSwitch = null
+                                            if (acc.id != task.accountId) {
+                                                val profile = task.filterProfileId.takeIf { it > 0L }?.let { data.filterProfile(it) }
+                                                val dropFilter = profile != null && profile.platform != acc.platform
+                                                scope.launch {
+                                                    app.store.saveTask(
+                                                        task.copy(
+                                                            accountId = acc.id,
+                                                            filterProfileId = if (dropFilter) 0L else task.filterProfileId,
+                                                        ),
+                                                    )
+                                                    context.toast(if (dropFilter) "已切换到${acc.platform.label}，旧平台筛选方案已移除" else "已切换到 ${acc.nickname}")
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            acc.nickname,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = colors.text,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = "当前",
+                                                tint = tint,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                    Text(acc.loginState.label, fontSize = 11.sp, color = colors.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (data.accounts.none { it.enabled }) {
+                Text("没有已启用的账号，请先在「设置 → 管理账号」里添加并启用。", fontSize = 14.sp, color = colors.secondary)
+            }
+        }
+    }
+
+    pendingDelete?.let { task ->
+        IosDialog(
+            title = "删除海投任务",
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                if (engine.running && engine.taskId == task.id) {
+                    context.toast("任务正在运行，请先暂停后再删除")
+                } else {
+                    scope.launch {
+                        app.store.deleteTask(task.id)
+                        pendingDelete = null
+                        context.toast("已删除任务")
+                    }
+                }
+            },
+            confirmText = "删除",
+            destructive = true,
+        ) {
+            Text("删除「${task.name}」后，已产生的投递记录与会话仍会保留。", fontSize = 14.sp, color = colors.secondary, lineHeight = 20.sp)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TaskCard(
+    task: Task,
+    account: Account?,
+    filterProfile: FilterProfile?,
+    accountEnabled: Boolean,
+    canSwitchAccount: Boolean,
+    onSwitchAccount: () -> Unit,
+    running: Boolean,
+    engineBusy: Boolean,
+    onStart: () -> Unit,
+    onPause: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = Ios.colors
+    val finished = task.maxTotal > 0 && task.executed >= task.maxTotal
+    val statusLabel = when {
+        running -> "运行中"
+        finished -> "已完成"
+        task.executed > 0 -> "未完成"
+        else -> "未开始"
+    }
+    val statusColor = when {
+        running -> colors.blue
+        finished -> colors.green
+        task.executed > 0 -> colors.orange
+        else -> colors.secondary
+    }
+    IosCard(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    task.name,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IosPill(statusLabel, statusColor)
+            }
+            Spacer(Modifier.height(8.dp))
+            if (account != null) {
+                val tint = platformTint(account.platform)
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(tint.copy(alpha = 0.12f))
+                        .clickable(enabled = canSwitchAccount, onClick = onSwitchAccount)
+                        .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "${account.platform.label} · ${account.nickname}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = tint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "切换投递平台",
+                        tint = tint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            } else {
+                Text("账号已删除", fontSize = 13.sp, color = colors.red)
+            }
+            val keywordList = LoopMath.parseLines(task.keywords)
+            val filterChips = taskFilterChips(filterProfile)
+            if (keywordList.isNotEmpty() || filterChips.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (keywordList.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                            Text(
+                                "关键词",
+                                fontSize = 11.sp, color = colors.secondary,
+                                modifier = Modifier.width(52.dp).padding(top = 3.dp),
+                            )
+                            FlowRow(
+                                Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                keywordList.take(4).forEach { kw ->
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(8.dp))
+                                            .background(colors.card)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    ) {
+                                        Text(
+                                            kw, fontSize = 11.sp, color = colors.accentText,
+                                            fontWeight = FontWeight.Medium, maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (keywordList.size > 4) {
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    ) {
+                                        Text("+${keywordList.size - 4}", fontSize = 11.sp, color = colors.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Text(
+                            "筛选条件",
+                            fontSize = 11.sp, color = colors.secondary,
+                            modifier = Modifier.width(52.dp).padding(top = 3.dp),
+                        )
+                        FlowRow(
+                            Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            if (filterChips.isEmpty()) {
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                ) {
+                                    Text("不限条件", fontSize = 11.sp, color = colors.secondary)
+                                }
+                            } else {
+                                filterChips.take(6).forEach { chip ->
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    ) {
+                                        Text(
+                                            chip, fontSize = 11.sp, color = colors.text.copy(alpha = 0.78f),
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (filterChips.size > 6) {
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    ) {
+                                        Text("+${filterChips.size - 6}", fontSize = 11.sp, color = colors.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IosProgress(
+                    if (task.maxTotal > 0) task.executed.toFloat() / task.maxTotal else 0f,
+                    Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${task.executed}/${task.maxTotal}",
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.text,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    listOf(
+                        "每日 ${task.dailyCap}",
+                        "间隔 ${task.intervalMinMs / 1000}–${task.intervalMaxMs / 1000} 秒",
+                        "跳过/失败 ${task.skipped}/${task.failed}",
+                    ).joinToString(" · "),
+                    fontSize = 11.sp, color = colors.secondary, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                if (task.lastRunAt > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "上次 ${Formatters.dateTime(task.lastRunAt)}",
+                        fontSize = 11.sp, color = colors.secondary, maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (running) {
+                    IosButton("暂停", onPause, Modifier.weight(1f), style = IosButtonStyle.Secondary, height = 36.dp)
+                } else {
+                    IosButton(
+                        text = "开始",
+                        onClick = onStart,
+                        modifier = Modifier.weight(1f),
+                        enabled = !engineBusy && accountEnabled,
+                        height = 36.dp,
+                    )
+                }
+                IosButton("编辑", onEdit, Modifier.weight(1f), style = IosButtonStyle.Secondary, height = 36.dp)
+                IosIconButton(
+                    icon = Icons.Filled.Delete,
+                    contentDescription = "删除任务",
+                    onClick = onDelete,
+                    tint = colors.red,
+                    size = 36.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApplicationsList(
+    data: LoadedData,
+    applications: List<ApplicationRecord>,
+    searchQuery: String,
+    onOpenChat: (Long) -> Unit,
+) {
+    val colors = Ios.colors
+    if (applications.isEmpty()) {
+        EmptyState(
+            icon = Icons.Filled.List,
+            title = when {
+                data.applications.isEmpty() -> "还没有投递记录"
+                searchQuery.isNotBlank() -> "未找到匹配的投递记录"
+                else -> "当前平台下暂无投递记录"
+            },
+            message = when {
+                data.applications.isEmpty() -> "成功投递的职位会记录在这里，并显示当前状态（已投递 / 已回复 / 约面试 / 不合适）。"
+                searchQuery.isNotBlank() -> "换个关键词试试，或清空搜索条件。"
+                else -> "切换到其他平台，或选择「全部平台」查看全部投递记录。"
+            },
+        )
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(applications, key = { it.id }) { record ->
+            ApplicationCard(record) {
+                if (record.conversationId > 0) onOpenChat(record.conversationId)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ApplicationCard(record: ApplicationRecord, onClick: () -> Unit) {
+    val colors = Ios.colors
+    val tint = platformTint(record.platform)
+    val statusColor = when (record.status) {
+        ApplyStatus.APPLIED -> colors.blue
+        ApplyStatus.REPLIED -> colors.green
+        ApplyStatus.INTERVIEW -> colors.orange
+        ApplyStatus.REJECTED -> colors.red
+        ApplyStatus.CLOSED -> colors.secondary
+    }
+    IosCard(
+        modifier = Modifier.padding(horizontal = 16.dp).then(
+            if (record.conversationId > 0) Modifier.clickable { onClick() } else Modifier,
+        ),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha = 0.13f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
+                    Spacer(Modifier.width(5.dp))
+                    Text(record.platform.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = tint)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    Formatters.dateTime(record.appliedAt),
+                    fontSize = 11.sp, color = colors.secondary, maxLines = 1,
+                )
+                Spacer(Modifier.weight(1f))
+                IosPill(record.status.label, statusColor)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        sanitizeJobText(record.jobTitle),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (record.company.isNotBlank()) {
+                        Text(
+                            sanitizeJobText(record.company),
+                            fontSize = 13.sp, color = colors.secondary, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    val meta = listOf(
+                        sanitizeJobText(record.salary).takeIf { it.isNotBlank() }?.let { "薪资 $it" }.orEmpty(),
+                        sanitizeJobText(record.city).takeIf { it.isNotBlank() }?.let { "城市 $it" }.orEmpty(),
+                    ).filter { it.isNotBlank() }
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            meta.joinToString(" · "),
+                            fontSize = 12.sp, color = colors.secondary, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                }
+                if (record.conversationId > 0) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowRight,
+                        contentDescription = "查看会话",
+                        tint = colors.tertiary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IosPill(
+                    if (record.greetingSent) "已发打招呼" else "未发打招呼",
+                    if (record.greetingSent) colors.green else colors.orange,
+                )
+                if (record.note.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(record.note, fontSize = 12.sp, color = colors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlatformFilterBar(selected: Int, onSelect: (Int) -> Unit) {
+    val colors = Ios.colors
+    val options = listOf<Triple<Platform?, String, Color>>(
+        Triple(null, "全部平台", colors.blue),
+        Triple(Platform.BOSS, "BOSS直聘", Color(0xFF129E96)),
+        Triple(Platform.ZHAOPIN, "智联招聘", Color(0xFF2B7BFF)),
+    )
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEachIndexed { index, (platform, label, tint) ->
+            val isSelected = index == selected
+            Row(
+                Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(if (isSelected) tint.copy(alpha = 0.14f) else colors.fill)
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (platform != null) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    label, fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) tint else colors.secondary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private fun fuzzyMatches(haystack: String, query: String): Boolean {
+    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return true
+    val hay = haystack.lowercase().replace(Regex("\\s+"), " ")
+    val compact = hay.replace(" ", "")
+    return tokens.all { it in hay || it.replace(" ", "") in compact }
+}
+
+private fun taskMatches(task: Task, data: LoadedData, query: String): Boolean {
+    if (query.isBlank()) return true
+    val account = data.account(task.accountId)
+    val profile = data.filterProfile(task.filterProfileId)
+    val haystack = listOf(
+        task.name, task.keywords, task.greeting, task.excludeCompanies, task.excludeKeywords,
+        account?.nickname.orEmpty(), account?.platform?.label.orEmpty(),
+        profile?.name.orEmpty(), profile?.summary().orEmpty(),
+    ).joinToString(" ")
+    return fuzzyMatches(haystack, query)
+}
+
+private fun applicationMatches(record: ApplicationRecord, query: String): Boolean {
+    if (query.isBlank()) return true
+    val haystack = listOf(
+        record.jobTitle, record.company, record.salary, record.city,
+        record.status.label, record.platform.label, record.note,
+    ).joinToString(" ")
+    return fuzzyMatches(haystack, query)
+}
+
+private fun taskFilterChips(p: FilterProfile?): List<String> {
+    if (p == null) return emptyList()
+    val out = ArrayList<String>()
+    fun add(label: String, value: String) {
+        if (value.isNotBlank() && value != "不限") out.add(if (label.isBlank()) value else "$label $value")
+    }
+    add("城市", p.city)
+    add("薪资", p.salaryLabel.ifBlank { p.salaryText() })
+    add("学历", p.education)
+    add("经验", p.experience)
+    add("规模", p.companySize)
+    add("性质", p.companyNature)
+    add("融资", p.financing)
+    add("行业", p.industry)
+    add("类型", p.jobType)
+    add("发布", p.publishDate)
+    add("热门", p.hotFilter)
+    add("活跃", p.activeStatus)
+    add("福利", p.extra)
+    add("标签", p.extraTags)
+    return out.distinct()
+}
+
+private fun platformTint(platform: Platform): Color = when (platform) {
+    Platform.BOSS -> Color(0xFF129E96)
+    Platform.ZHAOPIN -> Color(0xFF2B7BFF)
+}
+
+@Composable
+private fun TaskMetric(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    val colors = Ios.colors
+    Column(modifier) {
+        Text(label, fontSize = 11.sp, color = colors.secondary, maxLines = 1)
+        Spacer(Modifier.height(3.dp))
+        Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = valueColor, maxLines = 1)
+    }
+}

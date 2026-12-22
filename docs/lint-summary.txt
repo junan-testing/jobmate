@@ -1,0 +1,77 @@
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/AccountsScreen.kt:71: Information: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var busyId by remember { mutableStateOf(-1L) }
+                             ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/MainActivity.kt:83: Information: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var onboardStep by rememberSaveable { mutableStateOf(0) }
+                                          ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/MainActivity.kt:86: Information: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var routeId by rememberSaveable { mutableStateOf(0L) }
+                                      ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/MainActivity.kt:89: Information: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var permsTick by remember { mutableStateOf(0) }
+                                ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/MessagesScreen.kt:70: Information: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var filter by rememberSaveable { mutableStateOf(0) }
+                                     ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/RulesScreen.kt:60: Information: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var openAccountId by remember { mutableStateOf(0L) }
+                                    ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/TaskEditScreen.kt:61: Information: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+        mutableStateOf(existing?.accountId ?: accounts.firstOrNull { it.enabled }?.id ?: 0L)
+        ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/TaskWizardScreen.kt:90: Information: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var step by rememberSaveable(taskId) { mutableStateOf(0) }
+                                           ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/TaskWizardScreen.kt:92: Information: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+        mutableStateOf(existing?.accountId ?: accounts.firstOrNull { it.enabled }?.id ?: 0L)
+        ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/TaskWizardScreen.kt:116: Information: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var presetIndex by rememberSaveable(taskId) { mutableStateOf(0) }
+                                                  ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/TasksScreen.kt:69: Information: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var segment by rememberSaveable { mutableStateOf(0) }
+                                      ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/TemplatesScreen.kt:56: Information: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var editId by remember { mutableStateOf(0L) }
+                             ~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/java/com/jobmate/app/ui/TemplatesScreen.kt:58: Information: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var sceneIndex by remember { mutableStateOf(0) }
+                                 ~~~~~~~~~~~~~~
+
+   Explanation for issues of type "AutoboxingStateCreation":
+   Calling mutableStateOf<T>() when T is either backed by a primitive type on
+   the JVM or is a value class results in a state implementation that requires
+   all state values to be boxed. This usually causes an additional allocation
+   for each state write, and adds some additional work to auto-unbox values
+   when reading the value of the state. Instead, prefer to use a specialized
+   primitive state implementation for Int, Long, Float, and Double when the
+   state does not need to track null values and does not override the default
+   SnapshotMutationPolicy. See mutableIntStateOf(), mutableLongStateOf(),
+   mutableFloatStateOf(), and mutableDoubleStateOf() for more information.
+
+   Vendor: Jetpack Compose
+   Identifier: androidx.compose.runtime
+   Feedback: https://issuetracker.google.com/issues/new?component=612128
+
+/root/workspace/jobmate/app/src/main/res/values/colors.xml:3: Warning: The resource R.color.ic_launcher_bg appears to be unused [UnusedResources]
+    <color name="ic_launcher_bg">#007AFF</color>
+           ~~~~~~~~~~~~~~~~~~~~~
+/root/workspace/jobmate/app/src/main/res/drawable/ic_launcher_foreground.xml:1: Warning: The resource R.drawable.ic_launcher_foreground appears to be unused [UnusedResources]
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+^
+
+   Explanation for issues of type "UnusedResources":
+   Unused resources make applications larger and slow down builds.
+
+
+   The unused resource check can ignore tests. If you want to include
+   resources that are only referenced from tests, consider packaging them in a
+   test source set instead.
+
+   You can include test sources in the unused resource check by setting the
+   system property lint.unused-resources.include-tests =true, and to exclude
+   them (usually for performance reasons), use
+   lint.unused-resources.exclude-tests =true.
+   ,
+
+0 errors, 2 warnings
