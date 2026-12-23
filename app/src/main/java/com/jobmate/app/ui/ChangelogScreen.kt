@@ -40,6 +40,13 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.10.1",
+        title = "自动化组件文案精简",
+        items = listOf(
+            "移除自动化组件页面多余的说明与步骤数量文字。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.10.0",
         title = "组件、主题与数据优化",
         items = listOf(

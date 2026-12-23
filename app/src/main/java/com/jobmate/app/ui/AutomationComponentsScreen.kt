@@ -393,7 +393,7 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             IosCard(Modifier.padding(horizontal = 16.dp)) {
                 Text(
-                    "本页面按招聘平台的真实执行顺序展示自动化流程。点击任一可编辑步骤，可调整组件名称、定位方式与定位内容；修改会先暂存，点击底部「保存修改」后生效。第 1 轮包含关键词搜索与筛选，第 2 轮起直接处理新的职位。",
+                    "本页面按招聘平台的真实执行顺序展示自动化流程。点击任一可编辑步骤，可调整组件名称、定位方式与定位内容；修改会先暂存，点击底部「保存修改」后生效。",
                     fontSize = 13.sp,
                     color = colors.text,
                     lineHeight = 20.sp,
@@ -473,25 +473,7 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(flowName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
-                            Text(
-                                if (flowRounds.size > 1) {
-                                    "每个职位为一轮 · 第 2 轮起循环"
-                                } else {
-                                    "${flowRounds.first().size} 步 · 按实际执行顺序"
-                                },
-                                fontSize = 11.sp,
-                                color = colors.secondary,
-                            )
                         }
-                    }
-                    if (flowRounds.size > 1) {
-                        Text(
-                            "第 1 轮包含关键词搜索与筛选；第 2 轮起直接点击职位标题继续投递",
-                            fontSize = 11.sp,
-                            color = colors.secondary,
-                            lineHeight = 16.sp,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                        )
                     }
                     IosDivider(inset = 14.dp)
                     Row(
@@ -514,19 +496,13 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 if (flowRounds.size > 1) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            if (roundIndex == 0) "第 1 轮" else "第 2 轮起",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = tint,
-                                        )
-                                        Spacer(Modifier.weight(1f))
-                                        Text("${steps.size} 步", fontSize = 10.sp, color = colors.secondary)
-                                    }
+                                    Text(
+                                        if (roundIndex == 0) "第 1 轮" else "第 2 轮起",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = tint,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                    )
                                     Spacer(Modifier.height(8.dp))
                                 }
                                 Column(
