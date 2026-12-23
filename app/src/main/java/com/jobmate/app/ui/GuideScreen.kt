@@ -1,11 +1,20 @@
 package com.jobmate.app.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,249 +25,646 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jobmate.app.ui.components.IosButton
-import com.jobmate.app.ui.components.IosButtonStyle
-import com.jobmate.app.ui.components.IosCard
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobmate.app.ui.components.SubNav
 import com.jobmate.app.ui.theme.Ios
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class GuidePointData(val title: String, val body: String)
 
+private val guideTitles = listOf("权限准备", "添加招聘账号", "创建并运行海投", "消息同步与追聊")
+private val guideTips = listOf(
+    "先完成系统授权，自动投递和消息同步才能运行。",
+    "添加与招聘 App 一致的账号昵称，并在登录后检测状态。",
+    "配置关键词、筛选条件和每日上限，保存后即可开始。",
+    "在消息页同步会话，符合条件的会话会进入待追聊。",
+)
+
 @Composable
-fun GuideScreen(onBack: () -> Unit) {
+fun GuideScreen(
+    accessibilityOn: Boolean,
+    notifListenerOn: Boolean,
+    onBack: () -> Unit,
+    onFinish: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val colors = Ios.colors
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var step by rememberSaveable { mutableStateOf(0) }
+    var tourActive by rememberSaveable { mutableStateOf(true) }
+    val positions = remember { mutableStateListOf(0, 0, 0, 0) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val notificationGranted = remember(resumeTick) {
+        Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun goTo(index: Int) {
+        val next = index.coerceIn(0, guideTitles.lastIndex)
+        step = next
+        scope.launch { scrollState.animateScrollTo(positions.getOrElse(next) { 0 }) }
+    }
+
+    fun finishGuide() {
+        tourActive = false
+        scope.launch { scrollState.scrollTo(0) }
+    }
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav("使用说明", onBack)
+        if (tourActive) {
+            GuideBubblePrompt(
+                step = step,
+                total = guideTitles.size,
+                title = guideTitles[step],
+                tip = guideTips[step],
+                onPrev = { if (step > 0) goTo(step - 1) },
+                onNext = {
+                    if (step < guideTitles.lastIndex) goTo(step + 1)
+                    else {
+                        finishGuide()
+                        onFinish?.invoke()
+                    }
+                },
+            )
+        } else {
+            GuideDonePrompt(
+                onRestart = {
+                    tourActive = true
+                    step = 0
+                    scope.launch { scrollState.scrollTo(0) }
+                },
+            )
+        }
+
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState)
                 .padding(horizontal = 16.dp),
         ) {
-            Text(
-                "按以下顺序完成权限与账号配置，即可开始自动投递、消息同步和追聊。",
-                fontSize = 12.sp,
-                color = colors.secondary,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
-            )
+            Spacer(Modifier.height(8.dp))
 
-            GuideSection(
-                index = "01",
-                title = "权限准备",
-                subtitle = "首次使用前完成以下系统授权",
-                points = listOf(
-                    GuidePointData(
-                        "自动操作权限",
-                        "用于读取 BOSS直聘、智联招聘 的界面结构，并执行职位投递、打招呼和消息发送。请在系统「无障碍」中启用海投助手，并保持服务持续运行。",
-                    ),
-                    GuidePointData(
-                        "消息读取权限",
-                        "用于监听招聘 App 的通知，将新消息同步到应用内的消息页。请在系统「通知使用权」中启用海投助手。",
-                    ),
-                    GuidePointData(
-                        "系统通知权限",
-                        "用于展示任务结果和待追聊提醒。建议同时在系统设置中允许后台运行，避免定时检查被系统延迟。",
-                    ),
-                ),
-            )
-            Spacer(Modifier.height(8.dp))
-            IosButton(
-                text = "开启自动操作权限",
-                onClick = { context.openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
-                style = IosButtonStyle.Secondary,
-                height = 42.dp,
-            )
-            Spacer(Modifier.height(8.dp))
-            IosButton(
-                text = "开启消息读取权限",
-                onClick = { context.openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
-                style = IosButtonStyle.Secondary,
-                height = 42.dp,
-            )
-            if (Build.VERSION.SDK_INT >= 33) {
-                Spacer(Modifier.height(8.dp))
-                IosButton(
-                    text = "打开应用通知设置",
+            GuideStepCard(
+                active = step == 0,
+                dimmed = tourActive && step != 0,
+                onPosition = { positions[0] = it },
+            ) {
+                GuideStepHeader("01", "权限准备", "首次使用前完成以下系统授权")
+                GuidePermissionRow(
+                    title = "自动操作权限",
+                    desc = "用于执行投递、打招呼和消息发送",
+                    granted = accessibilityOn,
                     onClick = {
-                        runCatching {
-                            val intent = android.content.Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
-                        }.onFailure { context.toast("请在系统设置中允许通知") }
+                        if (!context.openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
+                            context.toast("请在系统设置中开启无障碍服务")
+                        }
                     },
-                    style = IosButtonStyle.Secondary,
-                    height = 42.dp,
+                )
+                GuidePermissionRow(
+                    title = "消息读取权限",
+                    desc = "用于读取招聘 App 通知并同步消息",
+                    granted = notifListenerOn,
+                    onClick = {
+                        if (!context.openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) {
+                            context.toast("请在系统设置中开启通知使用权")
+                        }
+                    },
+                )
+                GuidePermissionRow(
+                    title = "系统通知权限",
+                    desc = "用于显示任务结果和待追聊提醒",
+                    granted = notificationGranted,
+                    onClick = { openAppNotificationSettings(context) },
+                )
+                Text(
+                    "从系统设置返回后自动刷新权限状态。",
+                    fontSize = 11.sp,
+                    color = colors.secondary,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(start = 29.dp, top = 8.dp),
                 )
             }
 
-            GuideSection(
-                index = "02",
-                title = "添加招聘账号",
-                subtitle = "确保应用中的账号与招聘 App 当前登录状态一致",
-                points = listOf(
-                    GuidePointData(
-                        "登记账号",
-                        "进入「设置 → 账号」添加 BOSS直聘或智联招聘账号，填写与招聘 App 内一致的昵称。",
+            GuideStepCard(
+                active = step == 1,
+                dimmed = tourActive && step != 1,
+                onPosition = { positions[1] = it },
+            ) {
+                GuideStepHeader("02", "添加招聘账号", "确保账号与招聘 App 当前登录状态一致")
+                GuidePoint(
+                    "登记并检测登录",
+                    "在「设置 → 账号」添加账号，登录后在账号页点击「检测登录」。",
+                )
+                Text(
+                    "界面操作演示 · 设置 / 账号 / 检测登录",
+                    fontSize = 10.sp,
+                    color = colors.tertiary,
+                    modifier = Modifier.padding(start = 29.dp, top = 9.dp),
+                )
+                GuideDemo(
+                    active = tourActive && step == 1,
+                    modifier = Modifier.padding(start = 29.dp, top = 5.dp),
+                    frames = listOf(
+                        {
+                            MockTitle("← 设置")
+                            MockRow("账号", hot = true, trailing = "›")
+                            MockRow("自动化日志", trailing = "›")
+                        },
+                        {
+                            MockTitle("← 账号")
+                            MockRow("刘玉豪 · BOSS直聘")
+                            MockRow("刘玉豪 · 智联招聘")
+                            MockButton("添加账号")
+                        },
+                        {
+                            MockTitle("← 账号")
+                            MockRow("刘玉豪 · BOSS直聘", hot = true, trailing = "已登录")
+                            MockButton("检测登录", primary = false)
+                        },
                     ),
-                    GuidePointData(
-                        "登录检测",
-                        "在对应招聘 App 完成登录后，回到应用点击「检测登录」。同一平台可登记多个账号，但设备同时只登录一个。",
-                    ),
-                    GuidePointData(
-                        "切换账号",
-                        "优先使用应用内的「设为当前」切换账号；若在招聘 App 内手动切换，请返回应用重新检测登录状态。",
-                    ),
-                ),
-            )
+                )
+            }
 
-            GuideSection(
-                index = "03",
-                title = "创建并运行海投",
-                subtitle = "按任务配置顺序完成投递与打招呼",
-                points = listOf(
-                    GuidePointData(
-                        "创建任务",
-                        "在「海投 → 新建任务」设置关键词、筛选方案、目标数量、每日上限、投递间隔和打招呼话术，保存后点击「开始」。",
+            GuideStepCard(
+                active = step == 2,
+                dimmed = tourActive && step != 2,
+                onPosition = { positions[2] = it },
+            ) {
+                GuideStepHeader("03", "创建并运行海投", "按任务配置完成投递与打招呼")
+                GuidePoint(
+                    "任务设置",
+                    "设置关键词、筛选方案、目标数量、每日上限、投递间隔和打招呼话术。",
+                )
+                Text(
+                    "界面操作演示 · 海投 / 新建任务 / 开始运行",
+                    fontSize = 10.sp,
+                    color = colors.tertiary,
+                    modifier = Modifier.padding(start = 29.dp, top = 9.dp),
+                )
+                GuideDemo(
+                    active = tourActive && step == 2,
+                    modifier = Modifier.padding(start = 29.dp, top = 5.dp),
+                    frames = listOf(
+                        {
+                            MockTitle("← 海投")
+                            MockRow("任务")
+                            MockRow("投递记录")
+                            MockButton("新建任务")
+                        },
+                        {
+                            MockTitle("← 新建海投任务")
+                            MockInput("搜索关键词：测试工程师")
+                            MockInput("筛选条件：深圳 · 15-25K")
+                            MockButton("下一步")
+                        },
+                        {
+                            MockTitle("← 海投")
+                            MockRow("后端开发", hot = true, trailing = "运行中")
+                            MockRow("每日上限 10 个 · 间隔 15–30 秒")
+                            MockButton("开始投递")
+                        },
                     ),
-                    GuidePointData(
-                        "执行顺序",
-                        "任务按关键词搜索并应用筛选，随后扫描当前屏职位。逐个进入职位详情、投递并发送打招呼，再返回职位列表继续处理；当前屏剩余职位处理完后上滑进入下一屏，不重复搜索。",
-                    ),
-                    GuidePointData(
-                        "异常处理",
-                        "遇到验证码、滑块、登录失效或平台额度提示时，请暂停任务并在对应招聘 App 内手动处理，完成后再重新开始。",
-                    ),
-                ),
-            )
+                )
+            }
 
-            GuideSection(
-                index = "04",
-                title = "消息同步与追聊",
-                subtitle = "统一管理会话、未读状态与自动追聊",
-                points = listOf(
-                    GuidePointData(
-                        "同步消息",
-                        "新消息通过通知自动收集；也可以在「消息」页右上角手动同步，读取会话、未读状态和公司信息。",
+            GuideStepCard(
+                active = step == 3,
+                dimmed = tourActive && step != 3,
+                onPosition = { positions[3] = it },
+            ) {
+                GuideStepHeader("04", "消息同步与追聊", "统一管理会话、未读状态与自动追聊")
+                GuidePoint(
+                    "同步与追聊",
+                    "在消息页同步会话；符合条件的会话进入待追聊，并按规则执行。",
+                )
+                Text(
+                    "界面操作演示 · 消息同步 / 待追聊 / 追聊规则",
+                    fontSize = 10.sp,
+                    color = colors.tertiary,
+                    modifier = Modifier.padding(start = 29.dp, top = 9.dp),
+                )
+                GuideDemo(
+                    active = tourActive && step == 3,
+                    modifier = Modifier.padding(start = 29.dp, top = 5.dp),
+                    frames = listOf(
+                        {
+                            MockTitle("← 消息")
+                            MockRow("同步消息", hot = true, trailing = "↻")
+                            MockChips(listOf("全部 335", "未读 11"), selected = -1)
+                            MockRow("张女士 · 测试工程师")
+                        },
+                        {
+                            MockTitle("← 消息")
+                            MockChips(listOf("全部", "未读", "待追聊", "今日已追聊"), selected = 2)
+                            MockRow("张女士 · 测试工程师", hot = true, trailing = "待追聊")
+                        },
+                        {
+                            MockTitle("← 追聊规则")
+                            MockRow("延迟 24 小时 · 最多 3 次")
+                            MockInput("每日时段 09:00–21:00")
+                            MockButton("保存规则")
+                        },
                     ),
-                    GuidePointData(
-                        "追聊规则",
-                        "在「设置 → 追聊规则」中按账号配置追聊延迟、次数、间隔和每日时段。符合条件且未收到回复的会话会进入「待追聊」。",
-                    ),
-                    GuidePointData(
-                        "自动追聊",
-                        "应用在设备解锁、无障碍服务开启时按规则检查并执行自动追聊；也可以在首页点击「立即追聊」手动触发。找不到对应 HR/公司的会话会移出待追聊并记录日志。",
-                    ),
-                    GuidePointData(
-                        "会话操作",
-                        "在会话页可以手动发送消息、使用快捷回复或点击右上角「追聊」。对方回复后会自动停止追聊。",
-                    ),
-                ),
-            )
+                )
+            }
 
-            GuideSection(
-                index = "05",
-                title = "数据与隐私",
-                subtitle = "了解数据存储方式和适配说明",
-                points = listOf(
-                    GuidePointData(
-                        "本地存储",
-                        "账号、会话、消息、投递记录与配置均保存在本机 SQLite 数据库中。",
-                    ),
-                    GuidePointData(
-                        "网络权限",
-                        "应用未申请网络权限，请在可信设备上使用，并妥善保管系统解锁方式。",
-                    ),
-                    GuidePointData(
-                        "适配说明",
-                        "应用通过无障碍服务操作官方 App。平台页面改版可能导致定位失效，可在「自动化组件」调整定位，或在「自动化日志」查看失败原因。",
-                    ),
-                ),
+            Text(
+                "数据与隐私已移至「设置 → 数据与隐私」独立页面。",
+                fontSize = 11.sp,
+                color = colors.tertiary,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
             )
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
 
 @Composable
-private fun GuideSection(
-    index: String,
+private fun GuideBubblePrompt(
+    step: Int,
+    total: Int,
     title: String,
-    subtitle: String,
-    points: List<GuidePointData>,
+    tip: String,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
 ) {
     val colors = Ios.colors
-    Column(Modifier.padding(top = 18.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(colors.card)
+                .border(1.dp, colors.blue, shape).padding(horizontal = 13.dp, vertical = 11.dp),
         ) {
-            Box(
-                Modifier.clip(RoundedCornerShape(8.dp)).background(colors.blue.copy(alpha = 0.12f))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
-            ) {
-                Text(index, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.blue)
-            }
-            Spacer(Modifier.size(8.dp))
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
-        }
-        Text(
-            subtitle,
-            fontSize = 12.sp,
-            color = colors.secondary,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
-        )
-        IosCard {
-            Column(
-                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                points.forEachIndexed { index, point ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("页面引导", fontSize = 10.sp, color = colors.tertiary)
+                Spacer(Modifier.size(7.dp))
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                    repeat(total) { index ->
+                        val active = index == step
                         Box(
-                            Modifier.size(20.dp).clip(CircleShape).background(colors.blue.copy(alpha = 0.10f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "${index + 1}",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.blue,
-                            )
-                        }
-                        Spacer(Modifier.size(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                point.title,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.text,
-                            )
-                            Text(
-                                point.body,
-                                fontSize = 12.5.sp,
-                                color = colors.secondary,
-                                lineHeight = 19.sp,
-                                modifier = Modifier.padding(top = 3.dp),
-                            )
-                        }
+                            Modifier.height(5.dp).let {
+                                if (active) it.size(width = 14.dp, height = 5.dp)
+                                else it.size(5.dp)
+                            }.clip(RoundedCornerShape(3.dp))
+                                .background(if (active) colors.blue else colors.separator),
+                        )
                     }
                 }
+                Spacer(Modifier.weight(1f))
+                Text("${step + 1} / $total", fontSize = 10.sp, color = colors.tertiary)
             }
+            Text(
+                title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Text(
+                tip,
+                fontSize = 11.sp,
+                color = colors.secondary,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GuideActionButton("上一步", primary = false, enabled = step > 0, onClick = onPrev)
+                Spacer(Modifier.size(6.dp))
+                GuideActionButton(
+                    if (step == total - 1) "完成引导" else "下一步",
+                    primary = true,
+                    onClick = onNext,
+                )
+            }
+        }
+        GuideBubbleTail()
+    }
+}
+
+@Composable
+private fun GuideBubbleTail() {
+    val colors = Ios.colors
+    Canvas(Modifier.padding(start = 28.dp).size(width = 18.dp, height = 10.dp)) {
+        val path = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width / 2f, size.height)
+            close()
+        }
+        drawPath(path, colors.card)
+        val stroke = 1.dp.toPx()
+        drawLine(colors.blue, Offset(0f, 0f), Offset(size.width / 2f, size.height), stroke, StrokeCap.Round)
+        drawLine(colors.blue, Offset(size.width, 0f), Offset(size.width / 2f, size.height), stroke, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun GuideDonePrompt(onRestart: () -> Unit) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(shape).background(colors.card).border(1.dp, colors.separator, shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("引导已完成", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+            Text("可以重新查看页面引导。", fontSize = 11.sp, color = colors.secondary)
+        }
+        GuideActionButton("重新引导", primary = true, onClick = onRestart)
+    }
+}
+
+@Composable
+private fun GuideActionButton(
+    text: String,
+    primary: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(10.dp)
+    val bg = if (primary) colors.accentFill else colors.card
+    val fg = if (primary) Color.White else colors.text
+    Box(
+        Modifier.height(40.dp).clip(shape).background(bg)
+            .border(1.dp, if (primary) colors.accentFill else colors.separator, shape)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = fg.copy(alpha = if (enabled) 1f else 0.38f))
+    }
+}
+
+@Composable
+private fun GuideStepCard(
+    active: Boolean,
+    dimmed: Boolean,
+    onPosition: (Int) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            .onGloballyPositioned { coords -> onPosition(coords.positionInParent().y.toInt()) }
+            .alpha(if (dimmed) 0.28f else 1f),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(colors.card)
+                .border(if (active) 1.5.dp else 1.dp, if (active) colors.blue else colors.separator, shape)
+                .padding(12.dp),
+            content = content,
+        )
+        if (active) {
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = colors.blue,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp).size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuideStepHeader(index: String, title: String, subtitle: String) {
+    val colors = Ios.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(22.dp).clip(RoundedCornerShape(11.dp)).background(colors.blue),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(index, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
+        Spacer(Modifier.size(7.dp))
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+    }
+    Text(
+        subtitle,
+        fontSize = 11.sp,
+        color = colors.secondary,
+        lineHeight = 17.sp,
+        modifier = Modifier.padding(start = 29.dp, top = 5.dp, bottom = 7.dp),
+    )
+}
+
+@Composable
+private fun GuidePoint(title: String, body: String) {
+    val colors = Ios.colors
+    Column(Modifier.padding(start = 29.dp, top = 7.dp)) {
+        Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+        Text(body, fontSize = 11.sp, color = colors.secondary, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+private fun GuidePermissionRow(
+    title: String,
+    desc: String,
+    granted: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 29.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+            Text(desc, fontSize = 10.5.sp, color = colors.secondary, lineHeight = 15.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.size(8.dp))
+        Box(
+            Modifier.height(40.dp).clip(shape).background(colors.card)
+                .border(1.dp, if (granted) colors.green else colors.blue.copy(alpha = 0.55f), shape)
+                .clickable(enabled = !granted, onClick = onClick).padding(horizontal = 11.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (granted) "已开启" else "去开启",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (granted) colors.green else colors.blue,
+            )
+        }
+    }
+}
+
+private fun openAppNotificationSettings(context: Context) {
+    runCatching {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }.onFailure { context.toast("请在系统设置中允许通知") }
+}
+
+@Composable
+private fun GuideDemo(
+    active: Boolean,
+    frames: List<@Composable () -> Unit>,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(10.dp)
+    var frame by remember { mutableStateOf(0) }
+    LaunchedEffect(active) {
+        if (active) {
+            while (true) {
+                delay(2600)
+                frame = (frame + 1) % frames.size
+            }
+        }
+    }
+    Box(
+        modifier.fillMaxWidth().height(142.dp).clip(shape).background(colors.bg)
+            .border(1.dp, colors.separator, shape),
+    ) {
+        Crossfade(targetState = frame, animationSpec = tween(350), label = "guide-demo") { index ->
+            Column(Modifier.fillMaxSize().padding(10.dp)) { frames[index]() }
+        }
+    }
+}
+
+@Composable
+private fun MockTitle(text: String) {
+    Text(
+        text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Ios.colors.text,
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun MockRow(text: String, hot: Boolean = false, trailing: String = "") {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(7.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 5.dp).clip(shape).background(colors.card)
+            .border(1.dp, if (hot) colors.blue else colors.separator, shape)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            fontSize = 10.sp,
+            color = if (hot) colors.text else colors.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing.isNotBlank()) {
+            Text(trailing, fontSize = 10.sp, color = if (hot) colors.blue else colors.tertiary)
+        }
+    }
+}
+
+@Composable
+private fun MockInput(text: String) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(7.dp)
+    Text(
+        text,
+        fontSize = 9.sp,
+        color = colors.secondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(shape).background(colors.card)
+            .border(1.dp, colors.separator, shape).padding(horizontal = 8.dp, vertical = 7.dp),
+    )
+}
+
+@Composable
+private fun MockButton(text: String, primary: Boolean = true) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        Modifier.padding(top = 8.dp).clip(shape)
+            .background(if (primary) colors.accentFill else colors.card)
+            .border(1.dp, if (primary) colors.accentFill else colors.separator, shape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (primary) Color.White else colors.secondary,
+        )
+    }
+}
+
+@Composable
+private fun MockChips(labels: List<String>, selected: Int) {
+    val colors = Ios.colors
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val on = index == selected
+            Text(
+                label,
+                fontSize = 9.sp,
+                color = if (on) Color.White else colors.secondary,
+                maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(if (on) colors.accentFill else colors.card)
+                    .border(1.dp, if (on) colors.accentFill else colors.separator, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            )
         }
     }
 }

@@ -58,7 +58,8 @@ fun MeScreen(
     onOpenComponents: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenGuide: () -> Unit,
-    onOpenChangelog: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenAbout: () -> Unit,
     onOpenVariables: () -> Unit,
     onOpenBlacklist: () -> Unit,
     onOpenAppliedCompanies: () -> Unit,
@@ -67,9 +68,6 @@ fun MeScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val colors = Ios.colors
-    val versionName = remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.0.0"
-    }
     Column(
         Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().verticalScroll(rememberScrollState()),
     ) {
@@ -215,31 +213,24 @@ fun MeScreen(
                     showChevron = true,
                     onClick = onOpenGuide,
                 )
+                IosDivider(inset = 50.dp)
+                IosRow(
+                    icon = Icons.Filled.Lock,
+                    title = "数据与隐私",
+                    subtitle = "本地存储、权限用途与数据删除说明",
+                    showChevron = true,
+                    onClick = onOpenPrivacy,
+                )
             }
 
             SectionHeader("关于")
             IosCard {
                 IosRow(
                     icon = Icons.Filled.Info,
-                    title = "海投助手",
-                    subtitle = "开发者：JunAn",
-                    trailingText = versionName,
-                )
-                IosDivider(inset = 50.dp)
-                IosRow(
-                    icon = Icons.Filled.List,
-                    title = "更新日志",
-                    subtitle = "查看各版本新增与修复内容",
+                    title = "关于海投助手",
+                    subtitle = "版本、开源许可与开发者信息",
                     showChevron = true,
-                    onClick = onOpenChangelog,
-                )
-                IosDivider(inset = 50.dp)
-                Text(
-                    "版本 $versionName · 开发者：JunAn\n所有账号信息、消息与投递记录仅保存在本机 SQLite 数据库中，应用未申请网络权限。",
-                    fontSize = 13.sp,
-                    color = colors.secondary,
-                    lineHeight = 19.sp,
-                    modifier = Modifier.fillMaxWidth().padding(start = 50.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                    onClick = onOpenAbout,
                 )
             }
             Spacer(Modifier.height(104.dp))

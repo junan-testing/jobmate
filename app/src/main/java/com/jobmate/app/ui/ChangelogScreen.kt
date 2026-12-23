@@ -40,6 +40,15 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.11.0",
+        title = "首次引导与关于页",
+        items = listOf(
+            "使用说明新增四步自动引导，支持逐项权限设置与操作演示。",
+            "新增数据与隐私页面，详细说明本地存储、权限用途与删除方式。",
+            "新增关于海投助手页面，提供版本、开源许可与 Gitee 入口。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.10.4",
         title = "筛选标签拆分",
         items = listOf(

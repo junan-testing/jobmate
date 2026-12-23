@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -274,17 +275,10 @@ fun AppRoot() {
         Box(Modifier.fillMaxSize()) {
                 when (route) {
                     "tabs" -> if (!data.onboardingDone) {
-                        OnboardingScreen(
-                            step = onboardStep,
-                            onStepChange = { onboardStep = it },
+                        GuideScreen(
                             accessibilityOn = accessibilityOn,
                             notifListenerOn = notifListenerOn,
-                            accounts = data.accounts,
-                            onAddAccount = { navigate("accounts") },
-                            onStartJob = {
-                                scope.launch { app.store.setOnboardingDone() }
-                                navigate("taskEdit", 0L)
-                            },
+                            onBack = { scope.launch { app.store.setOnboardingDone() } },
                             onFinish = { scope.launch { app.store.setOnboardingDone() } },
                         )
                     } else when (tabKey) {
@@ -311,7 +305,11 @@ fun AppRoot() {
                             },
                             onNewTask = { navigate("taskEdit", 0L) },
                             onOpenAccounts = { navigate("accounts") },
-                            onOpenPermissions = { navigate("guide") },
+                            onOpenPermissions = {
+                                if (!context.openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
+                                    context.toast("请在系统设置中开启无障碍服务")
+                                }
+                            },
                         )
                         "messages" -> MessagesScreen(
                             data = data,
@@ -332,7 +330,11 @@ fun AppRoot() {
                             dateFilter = messagesDateFilter,
                             onDateFilterChange = { messagesDateFilter = it },
                             onOpenChat = { navigate("chat", it) },
-                            onOpenPermissions = { navigate("guide") },
+                            onOpenPermissions = {
+                                if (!context.openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
+                                    context.toast("请在系统设置中开启无障碍服务")
+                                }
+                            },
                         )
                         "tasks" -> TasksScreen(
                             data = data,
@@ -360,7 +362,8 @@ fun AppRoot() {
                             onOpenComponents = { navigate("automationComponents") },
                             onOpenAppearance = { navigate("appearance") },
                             onOpenGuide = { navigate("guide") },
-                            onOpenChangelog = { navigate("changelog") },
+                            onOpenPrivacy = { navigate("privacy") },
+                            onOpenAbout = { navigate("about") },
                             onOpenVariables = { navigate("variables") },
                             onOpenBlacklist = { navigate("blacklist") },
                             onOpenAppliedCompanies = { navigate("appliedCompanies") },
@@ -374,7 +377,18 @@ fun AppRoot() {
                     "logs" -> LogsScreen(data, onBack = { backToTabs() })
                     "automationComponents" -> AutomationComponentsScreen(data, onBack = { backToTabs() })
                     "appearance" -> AppearanceSettingsScreen(data, onBack = { backToTabs() })
-                    "guide" -> GuideScreen(onBack = { backToTabs() })
+                    "guide" -> GuideScreen(
+                        accessibilityOn = accessibilityOn,
+                        notifListenerOn = notifListenerOn,
+                        onBack = { backToTabs() },
+                    )
+                    "privacy" -> DataPrivacyScreen(onBack = { backToTabs() })
+                    "about" -> AboutScreen(
+                        onBack = { backToTabs() },
+                        onOpenChangelog = { navigate("changelog") },
+                        onOpenLicense = { navigate("license") },
+                    )
+                    "license" -> LicenseScreen(onBack = { backToTabs() })
                     "changelog" -> ChangelogScreen(onBack = { backToTabs() })
                     "variables" -> VariableManageScreen(data, onBack = { backToTabs() })
                     "blacklist" -> CompanyBlacklistScreen(data, onBack = { backToTabs() })
