@@ -1,7 +1,10 @@
 package com.jobmate.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,15 +12,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,22 +35,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jobmate.app.R
 import com.jobmate.app.core.Account
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.Platform
 import com.jobmate.app.ui.components.EmptyState
+import com.jobmate.app.ui.components.IconPark
 import com.jobmate.app.ui.components.IosAvatar
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
-import com.jobmate.app.ui.components.IosCard
 import com.jobmate.app.ui.components.IosDialog
 import com.jobmate.app.ui.components.IosField
-import com.jobmate.app.ui.components.IosIconButton
 import com.jobmate.app.ui.components.IosPill
 import com.jobmate.app.ui.components.IosSegmented
 import com.jobmate.app.ui.components.IosSwitch
@@ -69,22 +77,27 @@ fun AccountsScreen(data: LoadedData, onBack: () -> Unit) {
 
     var pendingDelete by remember { mutableStateOf<Account?>(null) }
     var busyId by remember { mutableStateOf(-1L) }
+    var menuOpenId by remember { mutableStateOf<Long?>(null) }
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         SubNav(
-            title = "账号",
+            title = "招聘账号",
             onBack = onBack,
             trailing = {
-                IosIconButton(
-                    icon = Icons.Filled.Add,
-                    contentDescription = "添加账号",
+                TextButton(
                     onClick = {
                         addPlatform = Platform.BOSS
                         addNickname = ""
                         addNote = ""
                         showAdd = true
                     },
-                )
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.accentText),
+                ) {
+                    IconPark(res = R.drawable.ic_ip_add, tint = colors.accentText, size = 18.dp)
+                    Spacer(Modifier.width(3.dp))
+                    Text("添加", fontSize = 14.sp)
+                }
             },
         )
 
@@ -92,110 +105,57 @@ fun AccountsScreen(data: LoadedData, onBack: () -> Unit) {
             if (data.accounts.isEmpty()) {
                 EmptyState(
                     icon = Icons.Filled.Person,
-                    title = "还没有账号",
-                    message = "点击右上角添加账号。每个账号需要先在你手机上的 BOSS直聘 / 智联招聘 中登录，本应用不保存你的平台密码。",
+                    title = "还没有招聘账号",
+                    message = "点击右上角「添加」。每个账号需要先在手机上的 BOSS直聘 / 智联招聘 中登录，本应用不保存你的平台密码。",
                 )
             }
             data.accounts.forEach { account ->
-                IosCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IosAvatar(account.nickname, 40.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        account.nickname,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    if (account.deviceActive) IosPill("设备当前", colors.blue)
-                                }
-                                Text(
-                                    listOf(account.platform.label, account.loginState.label, account.note)
-                                        .filter { it.isNotBlank() }.joinToString(" · "),
-                                    fontSize = 13.sp,
-                                    color = colors.secondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                AccountCard(
+                    account = account,
+                    busyId = busyId,
+                    menuOpen = menuOpenId == account.id,
+                    onMenuOpenChange = { open -> menuOpenId = if (open) account.id else null },
+                    onToggleEnabled = { checked ->
+                        scope.launch { app.store.setAccountEnabled(account.id, checked) }
+                    },
+                    onDetect = {
+                        if (busyId < 0) {
+                            busyId = account.id
+                            scope.launch {
+                                val result = app.engine.detectAccount(account.id)
+                                busyId = -1
+                                context.toast(result)
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IosSwitch(account.enabled) { checked ->
-                                scope.launch { app.store.setAccountEnabled(account.id, checked) }
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text("启用该账号", fontSize = 15.sp, color = colors.text, modifier = Modifier.weight(1f))
-                            TextButton(onClick = {
-                                editing = account
-                                editNickname = account.nickname
-                                editNote = account.note
-                            }) {
-                                Text("编辑", fontSize = 14.sp, color = colors.accentText)
+                    },
+                    onSetCurrent = {
+                        if (busyId < 0) {
+                            busyId = account.id
+                            scope.launch {
+                                val result = app.engine.switchAccount(account.id)
+                                busyId = -1
+                                context.toast(result)
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            IosButton(
-                                text = "检测登录",
-                                onClick = {
-                                    if (busyId < 0) {
-                                        busyId = account.id
-                                        scope.launch {
-                                            val result = app.engine.detectAccount(account.id)
-                                            busyId = -1
-                                            context.toast(result)
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                style = IosButtonStyle.Secondary,
-                                height = 38.dp,
-                                loading = busyId == account.id,
-                            )
-                            IosButton(
-                                text = "设为当前",
-                                onClick = {
-                                    if (busyId < 0) {
-                                        busyId = account.id
-                                        scope.launch {
-                                            val result = app.engine.switchAccount(account.id)
-                                            busyId = -1
-                                            context.toast(result)
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                style = IosButtonStyle.Secondary,
-                                height = 38.dp,
-                                enabled = busyId < 0 && !account.deviceActive,
-                            )
-                            IosButton(
-                                text = "删除",
-                                onClick = { pendingDelete = account },
-                                modifier = Modifier.weight(1f),
-                                style = IosButtonStyle.Danger,
-                                height = 38.dp,
-                            )
-                        }
-                    }
-                }
+                    },
+                    onEdit = {
+                        menuOpenId = null
+                        editing = account
+                        editNickname = account.nickname
+                        editNote = account.note
+                    },
+                    onDelete = {
+                        menuOpenId = null
+                        pendingDelete = account
+                    },
+                )
             }
             Text(
-                "说明：同一平台可在本应用登记多个账号，但招聘 App 同时只登录一个账号。切换账号时本应用会尝试在平台内切换，失败时请手动切换后再点「检测登录」。删除账号不会退出平台 App 中的登录。",
-                fontSize = 12.sp,
+                "同一平台可在本应用登记多个账号，但招聘 App 同时只登录一个账号。切换账号时本应用会尝试在平台内切换，失败时请手动切换后再点「检测登录」。删除账号不会退出平台 App 中的登录。",
+                fontSize = 11.sp,
                 color = colors.secondary,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
             )
             Spacer(Modifier.height(28.dp))
         }
@@ -262,7 +222,28 @@ fun AccountsScreen(data: LoadedData, onBack: () -> Unit) {
                     }
                 }
             },
+            confirmText = "保存",
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IosAvatar(account.nickname, 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        account.nickname,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${account.platform.label} · ${account.loginState.label}",
+                        fontSize = 11.sp,
+                        color = colors.secondary,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
             IosField(
                 value = editNickname,
                 onValueChange = { editNickname = it },
@@ -274,7 +255,7 @@ fun AccountsScreen(data: LoadedData, onBack: () -> Unit) {
             IosField(
                 value = editNote,
                 onValueChange = { editNote = it },
-                placeholder = "备注",
+                placeholder = "例如：手机尾号 1234",
                 label = "备注（可选）",
             )
         }
@@ -304,6 +285,124 @@ fun AccountsScreen(data: LoadedData, onBack: () -> Unit) {
                 fontSize = 14.sp,
                 color = colors.secondary,
                 lineHeight = 20.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccountCard(
+    account: Account,
+    busyId: Long,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onDetect: () -> Unit,
+    onSetCurrent: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(shape).background(colors.card).border(1.dp, colors.separator, shape)
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IosAvatar(account.nickname, 42.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        account.nickname,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (account.deviceActive) {
+                        Spacer(Modifier.width(6.dp))
+                        IosPill("设备当前", colors.blue)
+                    }
+                }
+                Text(
+                    listOf(account.platform.label, account.loginState.label, account.note)
+                        .filter { it.isNotBlank() }.joinToString(" · "),
+                    fontSize = 11.sp,
+                    color = colors.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+            Box {
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                        .clickable { onMenuOpenChange(!menuOpen) }
+                        .padding(horizontal = 5.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconPark(res = R.drawable.ic_ip_more_three, tint = colors.secondary, size = 18.dp)
+                    Spacer(Modifier.width(2.dp))
+                    Text("更多", fontSize = 10.5.sp, color = colors.secondary)
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { onMenuOpenChange(false) },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("编辑账号") },
+                        leadingIcon = {
+                            IconPark(res = R.drawable.ic_ip_edit, tint = colors.text, size = 18.dp)
+                        },
+                        onClick = onEdit,
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除账号", color = colors.red) },
+                        leadingIcon = {
+                            IconPark(res = R.drawable.ic_ip_delete, tint = colors.red, size = 18.dp)
+                        },
+                        onClick = onDelete,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.separator))
+        Row(
+            Modifier.fillMaxWidth().padding(top = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "启用该账号",
+                fontSize = 12.sp,
+                color = colors.text,
+                modifier = Modifier.weight(1f),
+            )
+            IosSwitch(account.enabled, onCheckedChange = onToggleEnabled)
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            IosButton(
+                text = "检测登录",
+                onClick = onDetect,
+                modifier = Modifier.weight(1f),
+                style = IosButtonStyle.Secondary,
+                height = 44.dp,
+                loading = busyId == account.id,
+            )
+            IosButton(
+                text = "设为当前",
+                onClick = onSetCurrent,
+                modifier = Modifier.weight(1f),
+                style = IosButtonStyle.Secondary,
+                height = 44.dp,
+                enabled = busyId < 0 && !account.deviceActive,
             )
         }
     }

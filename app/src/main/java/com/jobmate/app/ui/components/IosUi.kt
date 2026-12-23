@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -267,7 +268,7 @@ fun IosSwitch(checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boole
             modifier = Modifier
                 .size(width = 51.dp, height = 31.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (checked) colors.green else colors.switchOff)
+                .background(if (checked) colors.accentFill else colors.switchOff)
                 .clickable(enabled = enabled) { onCheckedChange(!checked) }
                 .padding(2.dp),
         ) {
@@ -604,7 +605,12 @@ fun IosDialog(
     }
 }
 
-data class IosTab(val key: String, val label: String, val icon: ImageVector)
+data class IosTab(
+    val key: String,
+    val label: String,
+    val icon: ImageVector? = null,
+    val iconRes: Int? = null,
+)
 
 @Composable
 fun IosTabBar(
@@ -658,7 +664,16 @@ fun IosTabBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(tab.icon, contentDescription = tab.label, tint = iconTint, modifier = Modifier.size(23.dp))
+                        if (tab.iconRes != null) {
+                            Icon(
+                                painter = painterResource(tab.iconRes),
+                                contentDescription = tab.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(23.dp),
+                            )
+                        } else if (tab.icon != null) {
+                            Icon(tab.icon, contentDescription = tab.label, tint = iconTint, modifier = Modifier.size(23.dp))
+                        }
                         Spacer(Modifier.height(1.dp))
                         Text(tab.label, fontSize = 10.sp, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                     }

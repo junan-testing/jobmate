@@ -40,6 +40,16 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.12.0",
+        title = "首页、设置与招聘账号重构",
+        items = listOf(
+            "首页改为极简专注布局，突出今日投递和主要操作。",
+            "设置页重新分组与命名，招聘账号改为分组卡片和居中编辑弹窗。",
+            "首页、设置、招聘账号及底部导航统一使用 IconPark 双色图标。",
+            "所有开关按钮的开启颜色统一跟随主题强调色。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.11.0",
         title = "首次引导与关于页",
         items = listOf(

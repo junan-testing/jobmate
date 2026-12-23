@@ -51,7 +51,7 @@ fun AppliedCompaniesScreen(data: LoadedData, onBack: () -> Unit) {
     var showClearConfirm by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
-        SubNav(title = "已投递公司名单", onBack = onBack)
+        SubNav(title = "已投公司", onBack = onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text(
                 "这里汇总历史投递记录与消息同步得到的公司。名单中的公司在后续海投中会自动跳过；清空后可以重新被投递。",
