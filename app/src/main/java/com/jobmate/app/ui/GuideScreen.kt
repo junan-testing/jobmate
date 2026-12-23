@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.jobmate.app.ui.components.IosButton
+import com.jobmate.app.ui.components.IosButtonStyle
 import com.jobmate.app.ui.components.SubNav
 import com.jobmate.app.ui.theme.Ios
 import kotlinx.coroutines.delay
@@ -330,69 +332,60 @@ private fun GuideBubblePrompt(
     onNext: () -> Unit,
 ) {
     val colors = Ios.colors
-    val shape = RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(shape).background(colors.card)
                 .border(1.dp, colors.separator, shape).padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("页面引导", fontSize = 11.sp, color = colors.secondary)
-                Spacer(Modifier.weight(1f))
-                Text("${step + 1} / $total", fontSize = 11.sp, color = colors.secondary)
+                Text(
+                    "首次使用引导",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("${step + 1} / $total", fontSize = 12.sp, color = colors.secondary)
             }
             Text(
                 tip,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = colors.secondary,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(top = 9.dp),
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 6.dp),
             )
-            Box(
-                Modifier.fillMaxWidth().padding(top = 13.dp).height(3.dp)
-                    .clip(RoundedCornerShape(999.dp)).background(colors.separator),
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp).height(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Box(
-                    Modifier.fillMaxWidth((step + 1).toFloat() / total).height(3.dp)
-                        .clip(RoundedCornerShape(999.dp)).background(colors.blue),
-                )
+                repeat(total) { index ->
+                    Box(
+                        Modifier.weight(1f).height(3.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (index <= step) colors.accentFill else colors.separator),
+                    )
+                }
             }
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = step > 0, onClick = onPrev).padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "上一步",
-                        fontSize = 12.sp,
-                        color = if (step > 0) colors.secondary else colors.secondary.copy(alpha = 0.35f),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Row(
-                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp))
-                        .background(colors.accentFill).clickable(onClick = onNext)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (step == total - 1) "完成引导" else "下一步",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                    )
-                    Spacer(Modifier.size(5.dp))
-                    Icon(
-                        Icons.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                IosButton(
+                    text = "上一步",
+                    onClick = onPrev,
+                    modifier = Modifier.weight(1f),
+                    enabled = step > 0,
+                    style = IosButtonStyle.Secondary,
+                    height = 44.dp,
+                )
+                IosButton(
+                    text = if (step == total - 1) "完成引导" else "下一步",
+                    onClick = onNext,
+                    modifier = Modifier.weight(1f),
+                    style = IosButtonStyle.Primary,
+                    height = 44.dp,
+                )
             }
         }
     }
@@ -412,28 +405,12 @@ private fun GuideDonePrompt(onRestart: () -> Unit) {
             Text("引导已完成", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
             Text("可以重新查看页面引导。", fontSize = 11.5.sp, color = colors.secondary)
         }
-        GuideActionButton("重新引导", primary = true, onClick = onRestart)
-    }
-}
-
-@Composable
-private fun GuideActionButton(
-    text: String,
-    primary: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val colors = Ios.colors
-    val shape = RoundedCornerShape(14.dp)
-    val bg = if (primary) colors.accentFill else colors.card
-    val fg = if (primary) Color.White else colors.text
-    Box(
-        Modifier.heightIn(min = 44.dp).clip(shape).background(bg)
-            .border(1.dp, if (primary) colors.accentFill else colors.separator, shape)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, fontSize = 11.5.sp, fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium, color = fg.copy(alpha = if (enabled) 1f else 0.38f))
+        IosButton(
+            text = "重新引导",
+            onClick = onRestart,
+            style = IosButtonStyle.Primary,
+            height = 44.dp,
+        )
     }
 }
 
@@ -453,7 +430,7 @@ private fun GuideStepCard(
     ) {
         Column(
             Modifier.fillMaxWidth().clip(shape).background(colors.card)
-                .border(1.dp, if (active) colors.blue.copy(alpha = 0.34f) else colors.separator, shape)
+                .border(1.dp, if (active) colors.accentFill.copy(alpha = 0.32f) else colors.separator, shape)
                 .padding(15.dp),
             content = content,
         )
@@ -461,7 +438,7 @@ private fun GuideStepCard(
                 Icon(
                     Icons.Filled.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = colors.blue,
+                    tint = colors.accentText,
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp).size(21.dp),
                 )
         }
@@ -502,7 +479,7 @@ private fun GuidePermissionRow(
     onClick: () -> Unit,
 ) {
     val colors = Ios.colors
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().padding(start = 24.dp, top = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -513,16 +490,15 @@ private fun GuidePermissionRow(
         }
         Spacer(Modifier.size(8.dp))
         Box(
-            Modifier.height(44.dp).widthIn(min = 78.dp).clip(shape)
-                .background(if (granted) Color.Transparent else colors.blue.copy(alpha = 0.09f))
-                .border(1.dp, if (granted) colors.separator else colors.blue.copy(alpha = 0.22f), shape)
+            Modifier.height(44.dp).widthIn(min = 84.dp).clip(shape)
+                .background(if (granted) colors.green.copy(alpha = 0.12f) else colors.blue.copy(alpha = 0.13f))
                 .clickable(enabled = !granted, onClick = onClick).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 if (granted) "已开启" else "去开启",
-                fontSize = 11.5.sp,
-                fontWeight = if (granted) FontWeight.Normal else FontWeight.SemiBold,
+                fontSize = 14.sp,
+                fontWeight = if (granted) FontWeight.Medium else FontWeight.SemiBold,
                 color = if (granted) colors.green else colors.accentText,
             )
         }

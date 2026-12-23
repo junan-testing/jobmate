@@ -39,6 +39,10 @@ private data class ChangelogRelease(
 )
 
 private val CHANGELOG = listOf(
+    ChangelogRelease("2.15.3", "权限提示与使用说明优化", listOf(
+        "优化自动操作权限提示的醒目程度与消息页展示位置。",
+        "重新设计使用说明页引导卡和操作按钮。",
+    )),
     ChangelogRelease("2.15.2", "权限提示样式优化", listOf(
         "优化自动操作权限提示样式与呼吸动效。",
     )),
