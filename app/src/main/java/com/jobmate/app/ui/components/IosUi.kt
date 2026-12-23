@@ -147,13 +147,16 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, required: Boolean
     ) {
         Text(
             text = text,
-            fontSize = 13.sp,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 20.sp,
             color = Ios.colors.secondary,
         )
         if (required) {
             Text(
                 text = " *",
-                fontSize = 13.sp,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Ios.colors.red,
             )
