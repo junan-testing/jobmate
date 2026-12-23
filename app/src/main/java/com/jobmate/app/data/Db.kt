@@ -4,7 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 10) {
+class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 11) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -47,6 +47,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
               last_outbound_at INTEGER NOT NULL DEFAULT 0,
               applied_at INTEGER NOT NULL DEFAULT 0,
               archived INTEGER NOT NULL DEFAULT 0,
+              followup_excluded INTEGER NOT NULL DEFAULT 0,
               labels TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent(),
@@ -264,6 +265,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
         }
         if (oldVersion < 8) createAutomationComponents(db)
         if (oldVersion < 9) ensureAutomationComponentFlow(db)
+        if (oldVersion < 11) ensureConversationFollowUpExcluded(db)
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN filter_profile_id INTEGER NOT NULL DEFAULT 0")
             createFilterProfiles(db)
@@ -320,6 +322,20 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
         }
         if (!hasFlow) {
             db.execSQL("ALTER TABLE automation_components ADD COLUMN flow TEXT NOT NULL DEFAULT '自定义流程'")
+        }
+    }
+
+    private fun ensureConversationFollowUpExcluded(db: SQLiteDatabase) {
+        val hasColumn = db.rawQuery("PRAGMA table_info(conversations)", null).use { c ->
+            var found = false
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == "followup_excluded") found = true
+            }
+            found
+        }
+        if (!hasColumn) {
+            db.execSQL("ALTER TABLE conversations ADD COLUMN followup_excluded INTEGER NOT NULL DEFAULT 0")
         }
     }
 }

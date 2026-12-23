@@ -54,6 +54,8 @@ fun HomeScreen(
     notifListenerOn: Boolean,
     onOpenChat: (Long) -> Unit,
     onOpenTasks: () -> Unit,
+    onOpenTodayApplied: () -> Unit,
+    onOpenMessagesFilter: (Int) -> Unit,
     onNewTask: () -> Unit,
     onOpenAccounts: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -92,13 +94,25 @@ fun HomeScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IosStat("今日投递", data.todayApplied.toString(), colors.blue, Modifier.weight(1f))
-                IosStat("今日追聊", data.todayFollowUps.toString(), colors.green, Modifier.weight(1f))
+                IosStat(
+                    "今日投递", data.todayApplied.toString(), colors.blue, Modifier.weight(1f),
+                    onClick = onOpenTodayApplied,
+                )
+                IosStat(
+                    "今日追聊", data.todayFollowUps.toString(), colors.green, Modifier.weight(1f),
+                    onClick = { onOpenMessagesFilter(3) },
+                )
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IosStat("待追聊", data.pendingFollowUpCount.toString(), colors.orange, Modifier.weight(1f))
-                IosStat("未读消息", data.unreadTotal.toString(), colors.red, Modifier.weight(1f))
+                IosStat(
+                    "待追聊", data.pendingFollowUpCount.toString(), colors.orange, Modifier.weight(1f),
+                    onClick = { onOpenMessagesFilter(2) },
+                )
+                IosStat(
+                    "未读消息", data.unreadTotal.toString(), colors.red, Modifier.weight(1f),
+                    onClick = { onOpenMessagesFilter(1) },
+                )
             }
 
             if (engine.running) {

@@ -39,6 +39,14 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.9.9",
+        title = "快捷跳转与日期筛选",
+        items = listOf(
+            "首页统计卡片支持点击跳转，投递记录与消息新增日期筛选。",
+            "找不到对应 HR/公司的会话自动移出待追聊，并记录日志。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.9.8",
         title = "投递流程修复",
         items = listOf("修复打招呼后未自动退出聊天页的问题。"),

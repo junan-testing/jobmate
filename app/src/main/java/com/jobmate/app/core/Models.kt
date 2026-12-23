@@ -51,6 +51,7 @@ data class Conversation(
     val lastOutboundAt: Long = 0,
     val appliedAt: Long = 0,
     val archived: Boolean = false,
+    val followUpExcluded: Boolean = false,
     val labels: String = "",
     val salary: String = "",
 )

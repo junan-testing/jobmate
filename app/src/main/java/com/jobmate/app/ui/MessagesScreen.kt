@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobmate.app.core.Conversation
+import com.jobmate.app.core.DateRangeFilter
 import com.jobmate.app.core.FollowUpPolicy
 import com.jobmate.app.core.FollowUpRule
 import com.jobmate.app.core.Formatters
@@ -56,6 +57,7 @@ import com.jobmate.app.core.sanitizeJobText
 import com.jobmate.app.ui.components.EmptyState
 import com.jobmate.app.ui.components.IosAvatar
 import com.jobmate.app.ui.components.IosCard
+import com.jobmate.app.ui.components.IosDateFilterBar
 import com.jobmate.app.ui.components.IosIconButton
 import com.jobmate.app.ui.components.IosPill
 import com.jobmate.app.ui.components.IosRow
@@ -75,6 +77,8 @@ fun MessagesScreen(
     onPlatformFilterChange: (Int) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
+    dateFilter: Int,
+    onDateFilterChange: (Int) -> Unit,
     onOpenChat: (Long) -> Unit,
     onOpenPermissions: () -> Unit,
 ) {
@@ -98,20 +102,24 @@ fun MessagesScreen(
     } else {
         platformConversations.filter { conversationMatches(it, searchQuery, data.account(it.accountId)?.nickname.orEmpty()) }
     }
+    val datedConversations = searchedConversations.filter { conv ->
+        val activityAt = maxOf(conv.lastMessageAt, conv.lastFollowAt)
+        DateRangeFilter.matches(activityAt, dateFilter, now)
+    }
     val filtered = when (filter) {
-        1 -> searchedConversations.filter { it.unread > 0 }
-        2 -> searchedConversations.filter { FollowUpPolicy.decide(it, data.rules[it.accountId], now).eligible }
-        3 -> searchedConversations.filter { it.followedOn == todayKey }
-        4 -> searchedConversations.filter { it.replyState == ReplyState.REPLIED }
-        else -> searchedConversations
+        1 -> datedConversations.filter { it.unread > 0 }
+        2 -> datedConversations.filter { FollowUpPolicy.decide(it, data.rules[it.accountId], now).eligible }
+        3 -> datedConversations.filter { it.followedOn == todayKey }
+        4 -> datedConversations.filter { it.replyState == ReplyState.REPLIED }
+        else -> datedConversations
     }
     val filterLabels = listOf("全部", "未读", "待追聊", "今日已追聊", "已回复")
     val filterCounts = listOf(
-        searchedConversations.size,
-        searchedConversations.count { it.unread > 0 },
-        searchedConversations.count { FollowUpPolicy.decide(it, data.rules[it.accountId], now).eligible },
-        searchedConversations.count { it.followedOn == todayKey },
-        searchedConversations.count { it.replyState == ReplyState.REPLIED },
+        datedConversations.size,
+        datedConversations.count { it.unread > 0 },
+        datedConversations.count { FollowUpPolicy.decide(it, data.rules[it.accountId], now).eligible },
+        datedConversations.count { it.followedOn == todayKey },
+        datedConversations.count { it.replyState == ReplyState.REPLIED },
     )
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
@@ -156,6 +164,10 @@ fun MessagesScreen(
                     selected = platformFilter,
                     onSelect = { onPlatformFilterChange(it) },
                 )
+                IosDateFilterBar(
+                    selected = dateFilter,
+                    onSelect = onDateFilterChange,
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -179,12 +191,17 @@ fun MessagesScreen(
                 title = when {
                     conversations.isEmpty() -> "还没有会话"
                     searchQuery.isNotBlank() -> "未找到匹配的会话"
+                    dateFilter != DateRangeFilter.ALL -> "当前日期范围内没有会话"
                     else -> "没有符合条件的会话"
                 },
                 message = if (searchQuery.isNotBlank()) {
                     "换个关键词试试，或清空搜索条件。"
                 } else {
-                    "HR 发来的新消息会通过通知自动汇总到这里；也可以在右上角手动从招聘 App 同步消息。"
+                    if (dateFilter != DateRangeFilter.ALL) {
+                        "切换到「不限」或选择其他日期范围查看。"
+                    } else {
+                        "HR 发来的新消息会通过通知自动汇总到这里；也可以在右上角手动从招聘 App 同步消息。"
+                    }
                 },
             )
         } else {

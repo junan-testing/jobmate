@@ -40,6 +40,7 @@ object FollowUpPolicy {
         if (rule == null) return FollowUpDecision(false, "未配置追聊规则")
         if (!rule.enabled) return FollowUpDecision(false, "追聊规则已关闭")
         if (conv.archived) return FollowUpDecision(false, "会话已归档")
+        if (conv.followUpExcluded) return FollowUpDecision(false, "已从待追聊列表移除")
         if (conv.lastMessage.isBlank()) return FollowUpDecision(false, "暂无会话消息")
         if (conv.replyState != ReplyState.WAITING_REPLY) return FollowUpDecision(false, conv.replyState.label)
         if (conv.lastInboundAt > conv.lastOutboundAt) return FollowUpDecision(false, "对方已回复")
@@ -85,6 +86,7 @@ object FollowUpPolicy {
     fun badgeLabel(conv: Conversation, rule: FollowUpRule?, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         if (conv.replyState == ReplyState.REPLIED) return "已回复"
         if (conv.replyState == ReplyState.STOPPED) return "已停止"
+        if (conv.followUpExcluded) return "已移除追聊"
         if (followedToday(conv, now, zone)) return "今日已追聊"
         if (rule != null && conv.followCount >= rule.maxCount) return "次数用尽"
         if (rule != null && decide(conv, rule, now, zone).eligible) return "待追聊"

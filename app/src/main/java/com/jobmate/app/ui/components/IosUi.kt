@@ -466,14 +466,32 @@ fun IosField(
 }
 
 @Composable
-fun IosStat(label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
-    Column(
+fun IosStat(
+    label: String,
+    value: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
         modifier = modifier.clip(RoundedCornerShape(16.dp)).background(Ios.colors.card)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(value, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = tint, letterSpacing = (-0.5).sp, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 13.sp, color = Ios.colors.secondary)
+        Column(Modifier.weight(1f)) {
+            Text(value, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = tint, letterSpacing = (-0.5).sp, maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Text(label, fontSize = 13.sp, color = Ios.colors.secondary)
+        }
+        if (onClick != null) {
+            Icon(
+                Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Ios.colors.secondary.copy(alpha = 0.45f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

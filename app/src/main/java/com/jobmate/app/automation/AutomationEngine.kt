@@ -479,17 +479,23 @@ class AutomationEngine(
                         freshData.customVars,
                     )
                     _state.update { it.copy(step = "追聊：${freshConv.hrName}") }
-                    val opened = runCatching { adapter.openConversation(driver, freshConv) }
-                        .getOrElse { e ->
-                            store.log("ERROR", "打开会话异常：${freshConv.company} · ${freshConv.hrName}：${e.message}", accId)
-                            false
-                        }
+                    val openResult = runCatching { adapter.openConversation(driver, freshConv) }
+                    val opened = openResult.getOrElse { e ->
+                        store.log("ERROR", "打开会话异常：${freshConv.company} · ${freshConv.hrName}：${e.message}", accId)
+                        false
+                    }
                     if (!opened) {
-                        // 会话不存在、已超过30天，或姓名/公司核对不一致：跳过并显示提示，继续后续会话
                         failed++
                         val companyName = sanitizeJobText(freshConv.company)
                         val hrName = sanitizeJobText(freshConv.hrName)
-                        val skipMsg = "追聊跳过：$companyName · $hrName 未通过姓名/公司匹配或会话不存在"
+                        val notFound = openResult.isSuccess && adapter.lastConversationNotFound()
+                        val skipMsg = if (notFound) {
+                            // 平台中确实找不到该 HR/公司：移出待追聊列表，保留原会话和投递记录
+                            runCatching { store.removeFromFollowUp(freshConv.id) }
+                            "追聊跳过：$companyName · $hrName 未找到匹配的 HR 和公司，已从待追聊列表移除"
+                        } else {
+                            "追聊跳过：$companyName · $hrName 打开会话失败，稍后重试"
+                        }
                         store.log("WARN", skipMsg, accId)
                         _state.update { it.copy(step = skipMsg) }
                         runCatching {

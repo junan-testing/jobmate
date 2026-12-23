@@ -39,6 +39,9 @@ import com.jobmate.app.core.Platform
 class ZhaopinAdapter : PlatformAdapter {
 
     override val platform: Platform = Platform.ZHAOPIN
+    @Volatile private var lastOpenNotFound = false
+
+    override fun lastConversationNotFound(): Boolean = lastOpenNotFound
 
     private object Sel {
         private fun list(key: String, vararg defaults: UiSelector) =
@@ -575,6 +578,7 @@ class ZhaopinAdapter : PlatformAdapter {
     }
 
     override suspend fun openConversation(driver: UiDriver, conv: Conversation): Boolean {
+        lastOpenNotFound = false
         driver.launchApp(platform.packageName)
         driver.waitForPackage(platform.packageName, 8000)
         driver.sleep(1100)
@@ -625,7 +629,10 @@ class ZhaopinAdapter : PlatformAdapter {
             found = findConv()
             tries++
         }
-        if (found == null) return false
+        if (found == null) {
+            lastOpenNotFound = true
+            return false
+        }
         if (!driver.clickElement(found)) return false
         driver.sleep(1000)
         return driver.waitAny(listOf(editTextSelector()), 4500)

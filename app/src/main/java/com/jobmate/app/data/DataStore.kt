@@ -770,7 +770,28 @@ class DataStore(context: Context) {
 
     suspend fun setReplyState(id: Long, state: ReplyState) {
         withContext(Dispatchers.IO) {
-            helper.writableDatabase.update("conversations", ContentValues().apply { put("reply_state", state.name) }, "id=?", arrayOf(id.toString()))
+            helper.writableDatabase.update(
+                "conversations",
+                ContentValues().apply {
+                    put("reply_state", state.name)
+                    if (state == ReplyState.WAITING_REPLY) put("followup_excluded", 0)
+                },
+                "id=?",
+                arrayOf(id.toString()),
+            )
+        }
+        reload()
+    }
+
+    /** 平台中确认找不到对应 HR/公司时，从「待追聊」列表移除（保留消息与投递记录）。 */
+    suspend fun removeFromFollowUp(convId: Long) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.update(
+                "conversations",
+                ContentValues().apply { put("followup_excluded", 1) },
+                "id=?",
+                arrayOf(convId.toString()),
+            )
         }
         reload()
     }
@@ -789,7 +810,7 @@ class DataStore(context: Context) {
             db.beginTransaction()
             try {
                 db.execSQL(
-                    "UPDATE conversations SET last_message=?, last_message_at=?, last_outbound_at=?, unread=0, reply_state=? WHERE id=?",
+                    "UPDATE conversations SET last_message=?, last_message_at=?, last_outbound_at=?, unread=0, reply_state=?, followup_excluded=0 WHERE id=?",
                     arrayOf<Any>(content, ts, ts, ReplyState.WAITING_REPLY.name, convId),
                 )
                 insertMessageIfNew(db, convId, Direction.OUT, content, ts, source)
@@ -812,7 +833,8 @@ class DataStore(context: Context) {
                     UPDATE conversations
                     SET follow_count = follow_count + 1, last_follow_at = ?, followed_on = ?,
                         last_outbound_at = ?, last_message = ?, last_message_at = ?, unread = 0,
-                        reply_state = CASE WHEN reply_state = 'STOPPED' THEN reply_state ELSE 'WAITING_REPLY' END
+                        reply_state = CASE WHEN reply_state = 'STOPPED' THEN reply_state ELSE 'WAITING_REPLY' END,
+                        followup_excluded = 0
                     WHERE id = ?
                     """.trimIndent(),
                     arrayOf<Any>(ts, FollowUpPolicy.dayKey(ts), ts, content, ts, convId),
@@ -1587,27 +1609,31 @@ class DataStore(context: Context) {
             .ifBlank { "自定义流程" },
     )
 
-    private fun readConversation(c: Cursor): Conversation = Conversation(
-        id = c.getLong(c.getColumnIndexOrThrow("id")),
-        accountId = c.getLong(c.getColumnIndexOrThrow("account_id")),
-        platform = Platform.fromId(c.getString(c.getColumnIndexOrThrow("platform"))),
-        hrName = c.getString(c.getColumnIndexOrThrow("hr_name")),
-        company = c.getString(c.getColumnIndexOrThrow("company")),
-        jobTitle = c.getString(c.getColumnIndexOrThrow("job_title")),
-        lastMessage = c.getString(c.getColumnIndexOrThrow("last_message")),
-        lastMessageAt = c.getLong(c.getColumnIndexOrThrow("last_message_at")),
-        unread = c.getInt(c.getColumnIndexOrThrow("unread")),
-        replyState = runCatching { ReplyState.valueOf(c.getString(c.getColumnIndexOrThrow("reply_state"))) }.getOrDefault(ReplyState.WAITING_REPLY),
-        followedOn = c.getString(c.getColumnIndexOrThrow("followed_on")),
-        followCount = c.getInt(c.getColumnIndexOrThrow("follow_count")),
-        lastFollowAt = c.getLong(c.getColumnIndexOrThrow("last_follow_at")),
-        lastInboundAt = c.getLong(c.getColumnIndexOrThrow("last_inbound_at")),
-        lastOutboundAt = c.getLong(c.getColumnIndexOrThrow("last_outbound_at")),
-        appliedAt = c.getLong(c.getColumnIndexOrThrow("applied_at")),
-        archived = c.getInt(c.getColumnIndexOrThrow("archived")) == 1,
-        labels = c.getString(c.getColumnIndexOrThrow("labels")),
-        salary = c.getString(c.getColumnIndexOrThrow("salary")),
-    )
+    private fun readConversation(c: Cursor): Conversation {
+        val excludedIdx = c.getColumnIndex("followup_excluded")
+        return Conversation(
+            id = c.getLong(c.getColumnIndexOrThrow("id")),
+            accountId = c.getLong(c.getColumnIndexOrThrow("account_id")),
+            platform = Platform.fromId(c.getString(c.getColumnIndexOrThrow("platform"))),
+            hrName = c.getString(c.getColumnIndexOrThrow("hr_name")),
+            company = c.getString(c.getColumnIndexOrThrow("company")),
+            jobTitle = c.getString(c.getColumnIndexOrThrow("job_title")),
+            lastMessage = c.getString(c.getColumnIndexOrThrow("last_message")),
+            lastMessageAt = c.getLong(c.getColumnIndexOrThrow("last_message_at")),
+            unread = c.getInt(c.getColumnIndexOrThrow("unread")),
+            replyState = runCatching { ReplyState.valueOf(c.getString(c.getColumnIndexOrThrow("reply_state"))) }.getOrDefault(ReplyState.WAITING_REPLY),
+            followedOn = c.getString(c.getColumnIndexOrThrow("followed_on")),
+            followCount = c.getInt(c.getColumnIndexOrThrow("follow_count")),
+            lastFollowAt = c.getLong(c.getColumnIndexOrThrow("last_follow_at")),
+            lastInboundAt = c.getLong(c.getColumnIndexOrThrow("last_inbound_at")),
+            lastOutboundAt = c.getLong(c.getColumnIndexOrThrow("last_outbound_at")),
+            appliedAt = c.getLong(c.getColumnIndexOrThrow("applied_at")),
+            archived = c.getInt(c.getColumnIndexOrThrow("archived")) == 1,
+            followUpExcluded = excludedIdx >= 0 && c.getInt(excludedIdx) == 1,
+            labels = c.getString(c.getColumnIndexOrThrow("labels")),
+            salary = c.getString(c.getColumnIndexOrThrow("salary")),
+        )
+    }
 
     private fun readMessage(c: Cursor): Message = Message(
         id = c.getLong(c.getColumnIndexOrThrow("id")),

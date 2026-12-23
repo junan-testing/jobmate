@@ -56,6 +56,7 @@ import com.jobmate.app.core.Formatters
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.LoopMath
 import com.jobmate.app.core.Platform
+import com.jobmate.app.core.DateRangeFilter
 import com.jobmate.app.core.sanitizeJobText
 import com.jobmate.app.core.Task
 import com.jobmate.app.core.TaskStatus
@@ -63,6 +64,7 @@ import com.jobmate.app.ui.components.EmptyState
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
 import com.jobmate.app.ui.components.IosCard
+import com.jobmate.app.ui.components.IosDateFilterBar
 import com.jobmate.app.ui.components.IosDialog
 import com.jobmate.app.ui.components.IosIconButton
 import com.jobmate.app.ui.components.IosPill
@@ -84,6 +86,8 @@ fun TasksScreen(
     onPlatformFilterChange: (Int) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
+    dateFilter: Int,
+    onDateFilterChange: (Int) -> Unit,
     onNewTask: () -> Unit,
     onEditTask: (Long) -> Unit,
     onOpenChat: (Long) -> Unit,
@@ -110,7 +114,9 @@ fun TasksScreen(
             else -> true
         }
     }
-    val filteredApplications = platformApplications.filter { applicationMatches(it, searchQuery) }
+    val filteredApplications = platformApplications.filter {
+        applicationMatches(it, searchQuery) && DateRangeFilter.matches(it.appliedAt, dateFilter)
+    }
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
         Row(
@@ -139,11 +145,19 @@ fun TasksScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 PlatformFilterBar(selected = platformFilter, onSelect = onPlatformFilterChange)
+                if (segment == 1) {
+                    IosDateFilterBar(selected = dateFilter, onSelect = onDateFilterChange)
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = if (segment == 0) "共 ${filteredTasks.size} 个任务" else "共 ${filteredApplications.size} 条投递记录",
+            text = if (segment == 0) {
+                "共 ${filteredTasks.size} 个任务"
+            } else {
+                val dateLabel = DateRangeFilter.labels.getOrElse(dateFilter) { "" }
+                "共 ${filteredApplications.size} 条投递记录" + if (dateFilter == DateRangeFilter.ALL) "" else " · $dateLabel"
+            },
             fontSize = 12.sp,
             color = colors.secondary,
             modifier = Modifier.padding(horizontal = 20.dp),
@@ -219,7 +233,7 @@ fun TasksScreen(
                 }
             }
         } else {
-            ApplicationsList(data, filteredApplications, searchQuery, onOpenChat)
+            ApplicationsList(data, filteredApplications, searchQuery, dateFilter, onOpenChat)
         }
     }
 
@@ -621,6 +635,7 @@ private fun ApplicationsList(
     data: LoadedData,
     applications: List<ApplicationRecord>,
     searchQuery: String,
+    dateFilter: Int,
     onOpenChat: (Long) -> Unit,
 ) {
     val colors = Ios.colors
@@ -630,11 +645,13 @@ private fun ApplicationsList(
             title = when {
                 data.applications.isEmpty() -> "还没有投递记录"
                 searchQuery.isNotBlank() -> "未找到匹配的投递记录"
+                dateFilter != DateRangeFilter.ALL -> "当前日期范围内暂无投递记录"
                 else -> "当前平台下暂无投递记录"
             },
             message = when {
                 data.applications.isEmpty() -> "成功投递的职位会记录在这里，并显示当前状态（已投递 / 已回复 / 约面试 / 不合适）。"
                 searchQuery.isNotBlank() -> "换个关键词试试，或清空搜索条件。"
+                dateFilter != DateRangeFilter.ALL -> "试试切换到「不限」或选择其他日期范围。"
                 else -> "切换到其他平台，或选择「全部平台」查看全部投递记录。"
             },
         )

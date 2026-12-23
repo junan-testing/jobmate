@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobmate.app.automation.AccessibilityBridge
 import com.jobmate.app.automation.Permissions
 import com.jobmate.app.JobMateApp
+import com.jobmate.app.core.DateRangeFilter
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
 import com.jobmate.app.ui.components.IosTab
@@ -198,6 +199,8 @@ fun AppRoot() {
     var tasksPlatformFilter by rememberSaveable { mutableStateOf(0) }
     var messagesQuery by rememberSaveable { mutableStateOf("") }
     var tasksQuery by rememberSaveable { mutableStateOf("") }
+    var tasksDateFilter by rememberSaveable { mutableStateOf(DateRangeFilter.TODAY) }
+    var messagesDateFilter by rememberSaveable { mutableStateOf(DateRangeFilter.ALL) }
     val homeRequests by NavigationBus.homeRequests.collectAsStateWithLifecycle()
     LaunchedEffect(homeRequests) {
         if (homeRequests > 0L) {
@@ -291,7 +294,21 @@ fun AppRoot() {
                             accessibilityOn = accessibilityOn,
                             notifListenerOn = notifListenerOn,
                             onOpenChat = { navigate("chat", it) },
-                            onOpenTasks = { tabKey = "tasks" },
+                            onOpenTasks = { tabKey = "tasks"; tasksSegment = 1 },
+                            onOpenTodayApplied = {
+                                tabKey = "tasks"
+                                tasksSegment = 1
+                                tasksPlatformFilter = 0
+                                tasksQuery = ""
+                                tasksDateFilter = DateRangeFilter.TODAY
+                            },
+                            onOpenMessagesFilter = { filter ->
+                                tabKey = "messages"
+                                messagesFilter = filter
+                                messagesPlatformFilter = 0
+                                messagesQuery = ""
+                                messagesDateFilter = DateRangeFilter.ALL
+                            },
                             onNewTask = { navigate("taskEdit", 0L) },
                             onOpenAccounts = { navigate("accounts") },
                             onOpenPermissions = { navigate("guide") },
@@ -305,6 +322,8 @@ fun AppRoot() {
                             onPlatformFilterChange = { messagesPlatformFilter = it },
                             searchQuery = messagesQuery,
                             onSearchQueryChange = { messagesQuery = it },
+                            dateFilter = messagesDateFilter,
+                            onDateFilterChange = { messagesDateFilter = it },
                             onOpenChat = { navigate("chat", it) },
                             onOpenPermissions = { navigate("guide") },
                         )
@@ -317,6 +336,8 @@ fun AppRoot() {
                             onPlatformFilterChange = { tasksPlatformFilter = it },
                             searchQuery = tasksQuery,
                             onSearchQueryChange = { tasksQuery = it },
+                            dateFilter = tasksDateFilter,
+                            onDateFilterChange = { tasksDateFilter = it },
                             onNewTask = { navigate("taskEdit", 0L) },
                             onEditTask = { navigate("taskEdit", it) },
                             onOpenChat = { navigate("chat", it) },
