@@ -322,22 +322,91 @@ class BossAdapter : PlatformAdapter {
         if (greeting.isNotBlank()) {
             greetingSent = driver.sendChatMessage(greeting, Sel.send, 0.92f to 0.62f)
         }
-        // 聊天页 → 职位详情 → 搜索结果列表：按职位卡片标记逐级返回，避免固定两次返回越过列表导致重新搜索
-        driver.pressBack()
-        driver.sleep(550)
-        var returnGuard = 0
-        while (returnGuard < 4 &&
-            driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_position_name"), 1).isEmpty()) {
-            driver.pressBack()
-            driver.sleep(500)
-            returnGuard++
-        }
+        // 打招呼后必须验证已经真正回到职位列表（含底部“职位”标签）；
+        // 输入法、发送提示或弹窗可能吃掉返回键，不能按固定次数返回后就当作已退出聊天页。
+        driver.sleep(250)
+        val leftChat = exitChatToJobList(driver)
         return ApplyResult(
             outcome = ApplyOutcome.APPLIED,
             hrName = hrName,
             greetingSent = greetingSent,
-            message = if (greetingSent) "" else "已投递，打招呼发送未确认",
+            message = when {
+                !leftChat && greetingSent -> "已投递，但未能自动返回职位列表"
+                !leftChat -> "已投递，打招呼发送未确认，且未能自动返回职位列表"
+                !greetingSent -> "已投递，打招呼发送未确认"
+                else -> ""
+            },
         )
+    }
+
+    /** 聊天页输入框在屏幕下半部；职位页顶部搜索框也是 EditText，不能按 EditText 直接判定聊天页。 */
+    private suspend fun isChatPage(driver: UiDriver): Boolean {
+        if (driver.exists(Sel.chatInputId)) return true
+        val h = driver.screenHeight().coerceAtLeast(1)
+        return driver.findElements(editTextSelector(), 6)
+            .any { it.centerY > h * 55 / 100 }
+    }
+
+    private suspend fun onJobList(driver: UiDriver): Boolean {
+        val hasJobsTab = driver.findElements(UiSelector(text = "职位"), 1).isNotEmpty() ||
+            driver.exists(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_tab_1"))
+        if (!hasJobsTab) return false
+        // 聊天页、消息页或职位详情页不能算职位列表
+        if (isChatPage(driver)) return false
+        if (driver.exists(UiSelector(text = "立即沟通")) ||
+            driver.exists(UiSelector(text = "继续沟通")) ||
+            driver.exists(UiSelector(text = "已沟通"))
+        ) return false
+        return driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_position_name"), 1).isNotEmpty() ||
+            driver.exists(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_salary_statue")) ||
+            driver.exists(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_company_name")) ||
+            driver.exists(UiSelector(text = "推荐")) ||
+            driver.exists(UiSelector(text = "最新")) ||
+            driver.exists(UiSelector(text = "附近"))
+    }
+
+    private suspend fun waitForJobList(driver: UiDriver, timeoutMs: Long): Boolean {
+        var waited = 0L
+        while (waited < timeoutMs) {
+            if (onJobList(driver)) return true
+            driver.sleep(180)
+            waited += 180
+        }
+        return onJobList(driver)
+    }
+
+    private suspend fun exitChatToJobList(driver: UiDriver): Boolean {
+        var guard = 0
+        while (guard < 10) {
+            if (driver.currentPackage() != platform.packageName) {
+                driver.launchApp(platform.packageName)
+                driver.waitForPackage(platform.packageName, 6000)
+                driver.sleep(700)
+            }
+            if (waitForJobList(driver, 500)) return true
+            val inChat = isChatPage(driver)
+            val inDetail = driver.exists(UiSelector(text = "立即沟通")) ||
+                driver.exists(UiSelector(text = "继续沟通")) ||
+                driver.exists(UiSelector(text = "已沟通"))
+            val mainTabs = driver.findElements(UiSelector(text = "职位"), 1).isNotEmpty() ||
+                driver.exists(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_tab_1"))
+            if (mainTabs && !inChat && !inDetail) {
+                // 已经回到主界面：直接点底部「职位」回职位页，避免继续按返回把应用退出去
+                if (waitForJobList(driver, 1800)) return true
+                driver.clickAny(Sel.tabJobs, 1500)
+                driver.sleep(700)
+                if (waitForJobList(driver, 2500)) return true
+                break
+            }
+            driver.pressBack()
+            driver.sleep(500)
+            guard++
+            if (waitForJobList(driver, 1500)) return true
+        }
+        if (waitForJobList(driver, 1000)) return true
+        // 兜底离开聊天页：切到职位页签（可能回到推荐列表，由引擎后续重新搜索）
+        recoverToJobList(driver)
+        return waitForJobList(driver, 2000)
     }
 
     override suspend fun recoverToJobList(driver: UiDriver): Boolean {
@@ -348,7 +417,7 @@ class BossAdapter : PlatformAdapter {
         }
         var backs = 0
         while (backs < 6) {
-            val inChat = driver.exists(editTextSelector()) || driver.exists(Sel.chatInputId)
+            val inChat = isChatPage(driver)
             val inDetail = driver.exists(UiSelector(text = "立即沟通")) ||
                 driver.exists(UiSelector(text = "继续沟通")) ||
                 driver.exists(UiSelector(text = "已沟通"))

@@ -314,6 +314,10 @@ class AutomationEngine(
 
                         when (result.outcome) {
                             ApplyOutcome.APPLIED -> {
+                                if (result.message.contains("未能自动返回职位列表")) {
+                                    store.log("WARN", "打招呼后未返回职位列表，正在重试恢复", account.id)
+                                    runCatching { adapter.recoverToJobList(driver) }
+                                }
                                 val ts = System.currentTimeMillis()
                                 val hr = result.hrName.ifBlank { pickHrName(job.tags) }
                                 store.recordApplied(
@@ -325,8 +329,8 @@ class AutomationEngine(
                                     greetingSent = result.greetingSent,
                                 )
                                 store.updateTaskProgress(taskId, addExecuted = 1, addSkipped = 0, addFailed = 0, lastRunAt = ts)
-                                if (!result.greetingSent) {
-                                    store.log("WARN", "已投递 ${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}，但未确认打招呼发送：${result.message}", account.id)
+                                if (!result.greetingSent || result.message.isNotBlank()) {
+                                    store.log("WARN", "已投递 ${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}：${result.message}", account.id)
                                 }
                                 done++
                                 consecutiveFailures = 0

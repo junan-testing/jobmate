@@ -294,8 +294,16 @@ class ZhaopinAdapter : PlatformAdapter {
             if (driver.waitAny(listOf(Sel.chatInputId, editTextSelector()), 3000)) {
                 hrName = driver.readTopName()
                 if (greeting.isNotBlank()) greetingSent = driver.sendChatMessage(greeting, Sel.send, preferPaste = false)
-                driver.pressBack()
-                driver.sleep(500)
+                // 发送后键盘/提示可能先吃掉返回键，确认真的离开聊天页后再退出职位详情
+                var chatBacks = 0
+                while (chatBacks < 8 &&
+                    (driver.exists(Sel.chatInputId) ||
+                        driver.findElements(editTextSelector(), 4)
+                            .any { it.centerY > driver.screenHeight() * 55 / 100 })) {
+                    driver.pressBack()
+                    driver.sleep(450)
+                    chatBacks++
+                }
             }
         }
         driver.pressBack()

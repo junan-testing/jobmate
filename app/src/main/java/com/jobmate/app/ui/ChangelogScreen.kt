@@ -39,6 +39,11 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.9.8",
+        title = "投递流程修复",
+        items = listOf("修复打招呼后未自动退出聊天页的问题。"),
+    ),
+    ChangelogRelease(
         version = "2.9.7",
         title = "追聊提示与界面优化",
         items = listOf(
