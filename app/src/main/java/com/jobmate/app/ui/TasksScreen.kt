@@ -430,33 +430,33 @@ private fun TaskCard(
             val keywordList = LoopMath.parseLines(task.keywords)
             val filterChips = taskFilterChips(filterProfile)
             if (keywordList.isNotEmpty() || filterChips.isNotEmpty()) {
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(6.dp))
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.fill)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (keywordList.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 "关键词",
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.secondary,
                             )
                             FlowRow(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 keywordList.take(4).forEach { kw ->
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(8.dp))
+                                        Modifier.clip(RoundedCornerShape(7.dp))
                                             .background(colors.accentFill.copy(alpha = 0.09f))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
                                     ) {
                                         Text(
-                                            kw, fontSize = 12.sp, color = colors.accentText,
+                                            kw, fontSize = 11.sp, color = colors.accentText,
                                             fontWeight = FontWeight.Medium, maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -464,10 +464,10 @@ private fun TaskCard(
                                 }
                                 if (keywordList.size > 4) {
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        Modifier.clip(RoundedCornerShape(7.dp)).background(colors.card)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
                                     ) {
-                                        Text("+${keywordList.size - 4}", fontSize = 12.sp, color = colors.secondary)
+                                        Text("+${keywordList.size - 4}", fontSize = 11.sp, color = colors.secondary)
                                     }
                                 }
                             }
@@ -476,43 +476,43 @@ private fun TaskCard(
                             Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             "筛选条件",
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.secondary,
                         )
                         FlowRow(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (filterChips.isEmpty()) {
                                 Box(
-                                    Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    Modifier.clip(RoundedCornerShape(7.dp)).background(colors.card)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
                                 ) {
-                                    Text("不限条件", fontSize = 12.sp, color = colors.secondary)
+                                    Text("不限条件", fontSize = 11.sp, color = colors.secondary)
                                 }
                             } else {
                                 filterChips.take(6).forEach { chip ->
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        Modifier.clip(RoundedCornerShape(7.dp)).background(colors.card)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
                                     ) {
                                         Text(
-                                            chip, fontSize = 12.sp, color = colors.text,
+                                            chip, fontSize = 11.sp, color = colors.text,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
                                 if (filterChips.size > 6) {
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        Modifier.clip(RoundedCornerShape(7.dp)).background(colors.card)
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
                                     ) {
-                                        Text("+${filterChips.size - 6}", fontSize = 12.sp, color = colors.secondary)
+                                        Text("+${filterChips.size - 6}", fontSize = 11.sp, color = colors.secondary)
                                     }
                                 }
                             }
@@ -532,27 +532,32 @@ private fun TaskCard(
                     fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.text,
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill)
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TaskRuleMetric("每日上限", "${task.dailyCap} 个", Modifier.weight(1f))
-                Box(Modifier.width(0.5.dp).height(28.dp).background(colors.separator))
+                TaskRuleMetric("每日上限", "${task.dailyCap} 个", Modifier.weight(1f), Alignment.Start)
                 TaskRuleMetric(
                     "投递间隔",
                     "${task.intervalMinMs / 1000}–${task.intervalMaxMs / 1000} 秒",
-                    Modifier.weight(1.35f),
+                    Modifier.weight(1.25f),
+                    Alignment.Start,
                 )
-                Box(Modifier.width(0.5.dp).height(28.dp).background(colors.separator))
-                TaskRuleMetric("跳过 / 失败", "${task.skipped} / ${task.failed}", Modifier.weight(1.1f))
+                TaskRuleMetric(
+                    "跳过 / 失败",
+                    "${task.skipped} / ${task.failed}",
+                    Modifier.weight(1f),
+                    Alignment.End,
+                )
             }
             if (task.lastRunAt > 0) {
                 Text(
                     "上次运行 · ${Formatters.dateTime(task.lastRunAt)}",
-                    fontSize = 11.sp, color = colors.secondary,
-                    modifier = Modifier.padding(start = 2.dp, top = 6.dp),
+                    fontSize = 10.sp, color = colors.tertiary,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -590,9 +595,14 @@ private fun TaskCard(
 }
 
 @Composable
-private fun TaskRuleMetric(label: String, value: String, modifier: Modifier = Modifier) {
+private fun TaskRuleMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    alignment: Alignment.Horizontal = Alignment.Start,
+) {
     val colors = Ios.colors
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, horizontalAlignment = alignment) {
         Text(label, fontSize = 10.sp, color = colors.secondary, maxLines = 1)
         Spacer(Modifier.height(2.dp))
         Text(

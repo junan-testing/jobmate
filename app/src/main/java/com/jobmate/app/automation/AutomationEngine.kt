@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 自动化编排：海投任务、定时追聊、手动发送、会话同步、账号切换。
@@ -44,32 +45,59 @@ class AutomationEngine(
 
     @Volatile private var cancelRequested = false
     @Volatile private var currentTaskId = 0L
+    @Volatile private var pendingStartTaskId = 0L
 
     // ------------------------------------------------------------------
     // 海投
     // ------------------------------------------------------------------
 
     fun startTask(taskId: Long) {
+        if (taskId <= 0L) return
+        if (currentTaskId == taskId || pendingStartTaskId != 0L) return
+        pendingStartTaskId = taskId
         scope.launch {
-            if (!runLock.tryLock()) {
-                notifier.alert("已有任务在运行", "请等待当前任务结束或暂停后再开始")
+            // 暂停后旧任务可能还在做收尾：等待锁释放后再继续，而不是直接失败或把任务留在暂停状态
+            val locked = withTimeoutOrNull(6_000) {
+                runLock.lock()
+                true
+            } ?: false
+            pendingStartTaskId = 0L
+            if (!locked) {
+                notifier.alert("已有任务在运行", "请等待当前任务结束后再继续投递")
                 return@launch
             }
+            currentTaskId = taskId
+            cancelRequested = false
+            _state.value = EngineStateHolder.ViewState(true, taskId, "海投 · 任务", "准备中")
             try {
                 executeTask(taskId)
             } catch (e: Exception) {
                 runCatching { store.log("ERROR", "海投异常：${e.message ?: "未知错误"}") }
             } finally {
+                if (currentTaskId == taskId) {
+                    currentTaskId = 0L
+                    cancelRequested = false
+                    _state.value = EngineStateHolder.EMPTY
+                }
                 runLock.unlock()
             }
         }
     }
 
     fun pauseTask(taskId: Long) {
+        if (taskId <= 0L) return
         if (currentTaskId == taskId) {
             cancelRequested = true
         } else {
-            scope.launch { store.setTaskStatus(taskId, TaskStatus.PAUSED) }
+            scope.launch {
+                // 只有在任务仍处于运行状态时才落为暂停，避免旧请求覆盖刚恢复的任务
+                if (currentTaskId != taskId) {
+                    val latest = store.data.value.tasks.firstOrNull { it.id == taskId }
+                    if (latest?.status == TaskStatus.RUNNING) {
+                        store.setTaskStatus(taskId, TaskStatus.PAUSED)
+                    }
+                }
+            }
         }
     }
 
@@ -95,7 +123,11 @@ class AutomationEngine(
         val adapter = adapters.get(account.platform)
 
         currentTaskId = taskId
-        cancelRequested = false
+        // cancelRequested 只由 startTask 在启动前清零；这里保留启动校验期间收到的暂停请求
+        if (cancelRequested) {
+            store.updateTaskProgress(taskId, status = TaskStatus.PAUSED)
+            return
+        }
         _state.value = EngineStateHolder.ViewState(true, taskId, "海投 · ${task.name}", "检查账号")
         store.setTaskStatus(taskId, TaskStatus.RUNNING)
         store.log("INFO", "开始海投：${task.name}（${account.platform.label} · ${account.nickname}）", account.id)
@@ -353,6 +385,12 @@ class AutomationEngine(
             notifier.alert("海投任务已暂停", e.message ?: "请打开应用查看日志")
         } finally {
             val canceledByUser = cancelRequested
+            if (canceledByUser) {
+                // 暂停时把招聘 App 恢复到职位列表，保证点击「继续投递」时从干净页面重新开始
+                runCatching {
+                    withTimeoutOrNull(5_000) { adapter.recoverToJobList(driver) }
+                }
+            }
             currentTaskId = 0L
             cancelRequested = false
             _state.value = EngineStateHolder.EMPTY
@@ -443,10 +481,18 @@ class AutomationEngine(
                             false
                         }
                     if (!opened) {
-                        // 会话可能已超过平台30天可见范围或已不存在：跳过并继续处理其他待追聊会话
+                        // 会话不存在、已超过30天，或姓名/公司核对不一致：跳过并显示提示，继续后续会话
                         failed++
-                        store.log("WARN", "追聊跳过：消息页「全部」中未找到会话（可能已超过30天或不存在）：${freshConv.company} · ${freshConv.hrName}", accId)
-                        _state.update { it.copy(step = "未找到会话，跳过：${freshConv.hrName}") }
+                        val companyName = sanitizeJobText(freshConv.company)
+                        val hrName = sanitizeJobText(freshConv.hrName)
+                        val skipMsg = "追聊跳过：$companyName · $hrName 未通过姓名/公司匹配或会话不存在"
+                        store.log("WARN", skipMsg, accId)
+                        _state.update { it.copy(step = skipMsg) }
+                        runCatching {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                android.widget.Toast.makeText(context, skipMsg, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
                         continue
                     }
                     val ok = runCatching { adapter.sendText(driver, freshConv, text) }.getOrElse { e ->

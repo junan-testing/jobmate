@@ -77,6 +77,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
     private var lastTaskId = 0L
     private var selectedTaskId = 0L
     private var dismissedTaskId = 0L
+    private var resumePending = false
     private val actionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val handler = Handler(Looper.getMainLooper())
@@ -159,6 +160,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
 
     private fun show(running: Boolean, task: Task?, step: String) {
         ensureView()
+        if (running) resumePending = false
         val root = container ?: return
         val p = params ?: return
         if (!added) {
@@ -874,6 +876,12 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
     }
 
     private fun updateMainActionLabel() {
+        if (resumePending) {
+            mainBtn?.text = "正在继续…"
+            mainBtn?.isEnabled = false
+            mainBtn?.alpha = 0.5f
+            return
+        }
         val state = app.engine.state.value
         if (state.running && state.taskId > 0L) {
             mainBtn?.text = "暂停"
@@ -940,6 +948,8 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
     }
 
     private fun onMainClick() {
+        // 点击继续后，在引擎真正进入运行态前忽略重复点击，避免第二次点击被当成“暂停”
+        if (resumePending) return
         if (SyncProgressBus.state.value.running) {
             app.engine.cancelSync()
             stepText?.text = "正在暂停消息同步…"
@@ -972,10 +982,21 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             data.account(task.accountId)?.enabled == true && (task.maxTotal <= 0 || task.executed < task.maxTotal)
         } ?: data.tasks.firstOrNull { task -> data.account(task.accountId)?.enabled == true }
         if (candidate != null) {
+            if (resumePending) return
+            resumePending = true
             selectedTaskId = candidate.id
             lastTaskId = candidate.id
             dismissedTaskId = 0L
+            mainBtn?.text = "正在继续…"
+            mainBtn?.isEnabled = false
+            mainBtn?.alpha = 0.5f
             app.engine.startTask(candidate.id)
+            handler.postDelayed({
+                if (resumePending) {
+                    resumePending = false
+                    updateMainActionLabel()
+                }
+            }, 6_500)
         } else {
             stepText?.text = "暂无可用任务，请先在应用内新建任务"
         }
