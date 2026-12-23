@@ -161,12 +161,12 @@ fun MeScreen(
                 )
             }
 
-            SectionHeader("外观")
+            SectionHeader("主题")
             IosCard {
                 IosRow(
                     icon = Icons.Filled.Settings,
-                    title = "颜色与外观",
-                    subtitle = "气泡颜色与透明度、主题色、组件/输入框/提示框颜色",
+                    title = "主题与配色",
+                    subtitle = "明暗模式、配色方案、功能图标与更多颜色",
                     showChevron = true,
                     onClick = onOpenAppearance,
                 )

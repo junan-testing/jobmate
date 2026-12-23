@@ -399,32 +399,33 @@ private fun TaskCard(
             val keywordList = LoopMath.parseLines(task.keywords)
             val filterChips = taskFilterChips(filterProfile)
             if (keywordList.isNotEmpty() || filterChips.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.fill)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (keywordList.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 "关键词",
-                                fontSize = 11.sp, color = colors.secondary,
-                                modifier = Modifier.width(52.dp).padding(top = 3.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.secondary,
                             )
                             FlowRow(
-                                Modifier.weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 keywordList.take(4).forEach { kw ->
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(8.dp))
-                                            .background(colors.card)
-                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                        Modifier.clip(RoundedCornerShape(10.dp))
+                                            .background(colors.accentFill.copy(alpha = 0.10f))
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
                                     ) {
                                         Text(
-                                            kw, fontSize = 11.sp, color = colors.accentText,
+                                            kw, fontSize = 13.sp, color = colors.accentText,
                                             fontWeight = FontWeight.Medium, maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -432,51 +433,55 @@ private fun TaskCard(
                                 }
                                 if (keywordList.size > 4) {
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
-                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                        Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
                                     ) {
-                                        Text("+${keywordList.size - 4}", fontSize = 11.sp, color = colors.secondary)
+                                        Text("+${keywordList.size - 4}", fontSize = 13.sp, color = colors.secondary)
                                     }
                                 }
                             }
                         }
+                        if (filterChips.isNotEmpty()) {
+                            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             "筛选条件",
-                            fontSize = 11.sp, color = colors.secondary,
-                            modifier = Modifier.width(52.dp).padding(top = 3.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.secondary,
                         )
                         FlowRow(
-                            Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             if (filterChips.isEmpty()) {
                                 Box(
-                                    Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
-                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
                                 ) {
-                                    Text("不限条件", fontSize = 11.sp, color = colors.secondary)
+                                    Text("不限条件", fontSize = 13.sp, color = colors.secondary)
                                 }
                             } else {
                                 filterChips.take(6).forEach { chip ->
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
-                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                        Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
                                     ) {
                                         Text(
-                                            chip, fontSize = 11.sp, color = colors.text.copy(alpha = 0.78f),
+                                            chip, fontSize = 13.sp, color = colors.text,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
                                 if (filterChips.size > 6) {
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
-                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                        Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
                                     ) {
-                                        Text("+${filterChips.size - 6}", fontSize = 11.sp, color = colors.secondary)
+                                        Text("+${filterChips.size - 6}", fontSize = 13.sp, color = colors.secondary)
                                     }
                                 }
                             }

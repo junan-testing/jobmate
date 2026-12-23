@@ -193,15 +193,17 @@ class ZhaopinAdapter : PlatformAdapter {
         if (fields.isEmpty()) return warnings
 
         // 2. 打开筛选页（全屏筛选：左侧分类 + 右侧选项 + 底部 清空/确定）
-        val entry = listOf(
+        val entry = automationSelectorList(
+            Platform.ZHAOPIN, "zhaopin.filter_entry",
             UiSelector(resId = "com.zhaopin.social:id/tv_filter"),
             UiSelector(text = "筛选"),
         )
         if (!driver.waitAndClick(entry, 2500)) throw AutomationException("智联招聘：未找到筛选入口")
         driver.sleep(900)
         // 清空上次筛选，确保与任务方案一致
-        if (driver.exists(UiSelector(text = "清空"))) {
-            driver.click(UiSelector(text = "清空"))
+        val clearSel = automationSelector(Platform.ZHAOPIN, "zhaopin.filter_clear", UiSelector(text = "清空"))
+        if (driver.exists(clearSel)) {
+            driver.click(clearSel)
             driver.sleep(400)
         }
 
@@ -215,7 +217,8 @@ class ZhaopinAdapter : PlatformAdapter {
                 warnings.add("${field.section.ifBlank { "标签" }}=${field.value}")
             }
         }
-        val confirm = listOf(
+        val confirm = automationSelectorList(
+            Platform.ZHAOPIN, "zhaopin.filter_confirm",
             UiSelector(resId = "com.zhaopin.social:id/tv_kongDouble_search_filter_confirm"),
             UiSelector(text = "确定"),
             UiSelector(text = "完成"),

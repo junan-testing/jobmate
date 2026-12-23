@@ -10,6 +10,8 @@ import com.jobmate.app.core.ApplyStatus
 import com.jobmate.app.core.AutomationComponentOverride
 import com.jobmate.app.core.AutomationSelectorRegistry
 import com.jobmate.app.core.AppThemeConfig
+import com.jobmate.app.core.AppThemeMode
+import com.jobmate.app.core.AppIconStyle
 import com.jobmate.app.core.Conversation
 import com.jobmate.app.core.Direction
 import com.jobmate.app.core.FollowUpPolicy
@@ -121,6 +123,9 @@ class DataStore(context: Context) {
             unselected = parseThemeColor(getSetting(db, ThemeColorSlot.UNSELECTED.key, "")),
             inputBackground = parseThemeColor(getSetting(db, ThemeColorSlot.INPUT_BACKGROUND.key, "")),
             hintBackground = parseThemeColor(getSetting(db, ThemeColorSlot.HINT_BACKGROUND.key, "")),
+            themeMode = getSetting(db, "theme_mode", "").ifBlank { null },
+            followWallpaper = getSetting(db, "theme_follow_wallpaper", "0") == "1",
+            iconStyle = getSetting(db, "theme_icon_style", "").ifBlank { null },
         )
 
         _data.value = LoadedData(
@@ -618,6 +623,7 @@ class DataStore(context: Context) {
         label: String,
         type: SelectorType,
         value: String,
+        flow: String = "自定义流程",
     ) {
         withContext(Dispatchers.IO) {
             helper.writableDatabase.insertWithOnConflict(
@@ -628,12 +634,25 @@ class DataStore(context: Context) {
                     put("label", label.trim())
                     put("selector_type", type.name)
                     put("selector_value", value.trim())
+                    put("flow", flow.ifBlank { "自定义流程" })
                     put("updated_at", System.currentTimeMillis())
                 },
                 SQLiteDatabase.CONFLICT_REPLACE,
             )
         }
         reload()
+    }
+
+    suspend fun addCustomAutomationComponent(
+        platform: Platform,
+        flow: String,
+        label: String,
+        type: SelectorType,
+        value: String,
+    ): String {
+        val key = "custom.${System.currentTimeMillis()}"
+        saveAutomationComponent(platform, key, label, type, value, flow)
+        return key
     }
 
     suspend fun resetAutomationComponent(platform: Platform, key: String) {
@@ -673,6 +692,48 @@ class DataStore(context: Context) {
                 ContentValues().apply {
                     put("key", "theme_bubble_alpha")
                     put("value", alpha.coerceIn(0.15f, 1f).toString())
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        reload()
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.insertWithOnConflict(
+                "settings", null,
+                ContentValues().apply {
+                    put("key", "theme_mode")
+                    put("value", mode.key)
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        reload()
+    }
+
+    suspend fun setFollowWallpaper(enabled: Boolean) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.insertWithOnConflict(
+                "settings", null,
+                ContentValues().apply {
+                    put("key", "theme_follow_wallpaper")
+                    put("value", if (enabled) "1" else "0")
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        reload()
+    }
+
+    suspend fun setIconStyle(style: AppIconStyle) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.insertWithOnConflict(
+                "settings", null,
+                ContentValues().apply {
+                    put("key", "theme_icon_style")
+                    put("value", style.key)
                 },
                 SQLiteDatabase.CONFLICT_REPLACE,
             )
@@ -1421,6 +1482,8 @@ class DataStore(context: Context) {
         type = runCatching { SelectorType.valueOf(c.getString(c.getColumnIndexOrThrow("selector_type"))) }
             .getOrDefault(SelectorType.TEXT),
         value = c.getString(c.getColumnIndexOrThrow("selector_value")),
+        flow = runCatching { c.getString(c.getColumnIndexOrThrow("flow")) }.getOrDefault("自定义流程")
+            .ifBlank { "自定义流程" },
     )
 
     private fun readConversation(c: Cursor): Conversation = Conversation(

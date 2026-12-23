@@ -190,13 +190,14 @@ class BossAdapter : PlatformAdapter {
         if (fields.isEmpty()) return warnings
 
         // 真机确认：filterBarRightTabView 是右侧“职位”分类入口，不是筛选；必须按文字“筛选”进入筛选页
-        val entry = listOf(UiSelector(text = "筛选"))
+        val entry = automationSelectorList(Platform.BOSS, "boss.filter_entry", UiSelector(text = "筛选"))
         if (!driver.waitAndClick(entry, 2500)) throw AutomationException("BOSS直聘：未找到筛选入口")
-        driver.waitAny(listOf(UiSelector(text = "清除"), UiSelector(text = "确定")), 5000)
+        val clearSel = automationSelector(Platform.BOSS, "boss.filter_clear", UiSelector(text = "清除"))
+        driver.waitAny(listOf(clearSel, UiSelector(text = "确定")), 5000)
         driver.sleep(400)
         // 清空上次筛选，确保与任务方案一致
-        if (driver.exists(UiSelector(text = "清除"))) {
-            driver.click(UiSelector(text = "清除"))
+        if (driver.exists(clearSel)) {
+            driver.click(clearSel)
             driver.sleep(500)
         }
         for ((section, value) in fields) {
@@ -208,7 +209,8 @@ class BossAdapter : PlatformAdapter {
                 warnings.add("${section.ifBlank { "标签" }}=$value")
             }
         }
-        val confirm = listOf(
+        val confirm = automationSelectorList(
+            Platform.BOSS, "boss.filter_confirm",
             UiSelector(resId = "com.hpbr.bosszhipin:id/tv_confirm"),
             UiSelector(text = "确定"),
         )
@@ -222,7 +224,13 @@ class BossAdapter : PlatformAdapter {
 
     override suspend fun scanJobs(driver: UiDriver): List<JobCard> {
         // 优先使用逆向确认的 resource-id
-        val titles = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_position_name"), 50)
+        val titles = driver.findElements(
+            automationSelector(
+                Platform.BOSS, "boss.position_title",
+                UiSelector(resId = "com.hpbr.bosszhipin:id/tv_position_name"),
+            ),
+            50,
+        )
         if (titles.isNotEmpty()) {
             val salaries = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_salary_statue"), 50)
             val companies = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_company_name"), 50)
@@ -497,8 +505,23 @@ class BossAdapter : PlatformAdapter {
         driver.sleep(1100)
         if (!driver.waitAndClick(Sel.tabMsgs, 9000)) return false
         driver.sleep(800)
-        // 确保在「全部」分类里查找会话
-        if (driver.waitAndClick(listOf(UiSelector(text = "全部")), 1200)) driver.sleep(500)
+        // 自动追聊/发消息也必须在消息页「全部」分类里查找会话，避免误切到其他分类
+        var allSelected = false
+        for (attempt in 0 until 3) {
+            val candidate = driver.findElements(
+                automationSelector(Platform.BOSS, "boss.all_category", UiSelector(textStartsWith = "全部")),
+                20,
+            ).filter { el ->
+                el.centerY < driver.screenHeight() * 45 / 100 && !el.text.contains("平台")
+            }.minByOrNull { it.centerY }
+            if (candidate != null) {
+                driver.clickElement(candidate)
+                driver.sleep(650)
+                allSelected = true
+                break
+            }
+            driver.sleep(350)
+        }
         // 消息列表加载可能较慢：先轮询等待名字出现，再滚动查找
         var found: UiElement? = null
         var waitTries = 0

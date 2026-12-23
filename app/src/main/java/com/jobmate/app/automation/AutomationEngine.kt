@@ -101,8 +101,6 @@ class AutomationEngine(
         store.log("INFO", "开始海投：${task.name}（${account.platform.label} · ${account.nickname}）", account.id)
 
         var consecutiveFailures = 0
-        var lastJobSignature: List<String> = emptyList()
-        var staleRounds = 0
         try {
             // 1. 校验设备当前登录账号
             val current = try {
@@ -156,6 +154,7 @@ class AutomationEngine(
             val keywords = LoopMath.parseLines(task.keywords).ifEmpty { listOf("") }
             val filterProfile: FilterProfile? = if (task.filterProfileId > 0) data.filterProfile(task.filterProfileId) else null
             var done = 0
+            val blacklistNotified = HashSet<String>()
 
             suspend fun recoverAndReopen(keyword: String): Boolean {
                 val restored = runCatching { adapter.recoverToJobList(driver) }.getOrDefault(false)
@@ -210,10 +209,9 @@ class AutomationEngine(
                         runCatching { adapter.recoverToJobList(driver) }
                     }
                 }
-                lastJobSignature = emptyList()
-                staleRounds = 0
                 var scrollRounds = 0
                 var recoveries = 0
+                val handledKeys = HashSet<String>()
 
                 while (!cancelRequested && done < remaining && scrollRounds < 40) {
                     var jobs = adapter.scanJobs(driver)
@@ -225,8 +223,6 @@ class AutomationEngine(
                         if (recoveries < 3 && recoverAndReopen(keyword)) {
                             recoveries++
                             consecutiveFailures = 0
-                            lastJobSignature = emptyList()
-                            staleRounds = 0
                             scrollRounds = 0
                             continue
                         }
@@ -234,18 +230,34 @@ class AutomationEngine(
                         scrollRounds++
                         continue
                     }
-                    val signature = jobs.map { it.key }
-                    var progressed = false
+                    var appliedThisRound = false
                     var rescanNeeded = false
 
                     for (job in jobs) {
                         if (cancelRequested || done >= remaining) break
+                        if (job.key in handledKeys) continue
+                        handledKeys.add(job.key)
+                        // 黑名单公司优先判断：命中时跳过并给出可见提示
+                        if (store.isCompanyBlacklisted(job.company)) {
+                            store.updateTaskProgress(taskId, addSkipped = 1)
+                            val companyName = sanitizeJobText(job.company)
+                            if (blacklistNotified.add(companyName)) {
+                                val msg = "已跳过黑名单公司：$companyName"
+                                store.log("INFO", "$msg（${sanitizeJobText(job.title)}）", account.id)
+                                _state.update { it.copy(step = msg) }
+                                runCatching {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            continue
+                        }
                         if (store.hasApplication(account.id, job.key)) continue
                         // 历史已投递过的公司不再重复投递（含本轮刚投递的公司）
                         if (job.company.isNotBlank() &&
                             (store.hasAppliedCompany(account.id, job.company) || store.hasKnownCompany(account.id, job.company))
                         ) continue
-                        if (store.isCompanyBlacklisted(job.company)) continue
                         if (!JobFilter.accept(job, task)) {
                             store.updateTaskProgress(taskId, addSkipped = 1)
                             continue
@@ -272,7 +284,6 @@ class AutomationEngine(
                                     store.log("WARN", "已投递 ${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}，但未确认打招呼发送：${result.message}", account.id)
                                 }
                                 done++
-                                progressed = true
                                 consecutiveFailures = 0
                                 _state.update { it.copy(step = "已投递 ${sanitizeJobText(job.title)}（$done/$remaining）") }
                                 store.log("INFO", "已投递：${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}", account.id)
@@ -282,7 +293,8 @@ class AutomationEngine(
                                 while (!cancelRequested && System.currentTimeMillis() - waitStart < wait) {
                                     driver.sleep(250)
                                 }
-                                // 投递后列表可能刷新/重排：跳出当前快照，重新扫描一屏职位
+                                // 投递后只重新扫描当前这一屏，继续保持从上到下的顺序，不主动滚动
+                                appliedThisRound = true
                                 break
                             }
                             ApplyOutcome.ALREADY -> {
@@ -301,8 +313,6 @@ class AutomationEngine(
                                 ) {
                                     recoveries++
                                     consecutiveFailures = 0
-                                    lastJobSignature = emptyList()
-                                    staleRounds = 0
                                     scrollRounds = 0
                                     rescanNeeded = true
                                 }
@@ -313,14 +323,8 @@ class AutomationEngine(
                         }
                         if (rescanNeeded) break
                     }
-                    if (signature == lastJobSignature && !progressed) {
-                        staleRounds++
-                    } else {
-                        staleRounds = 0
-                    }
-                    lastJobSignature = signature
-                    if (staleRounds >= 2) break
-
+                    // 刚刚有投递或页面已恢复：重新扫描当前屏，继续顺序处理其余职位
+                    if (appliedThisRound || rescanNeeded) continue
                     if (cancelRequested || done >= remaining) break
                     if (!adapter.scrollJobs(driver)) break
                     scrollRounds++

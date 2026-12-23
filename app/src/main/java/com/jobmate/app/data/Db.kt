@@ -4,7 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 8) {
+class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 9) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -209,6 +209,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
               label TEXT NOT NULL,
               selector_type TEXT NOT NULL,
               selector_value TEXT NOT NULL,
+              flow TEXT NOT NULL DEFAULT '自定义流程',
               updated_at INTEGER NOT NULL DEFAULT 0,
               PRIMARY KEY(platform, key)
             )
@@ -262,6 +263,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
             backfillConversationSalary(db)
         }
         if (oldVersion < 8) createAutomationComponents(db)
+        if (oldVersion < 9) ensureAutomationComponentFlow(db)
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN filter_profile_id INTEGER NOT NULL DEFAULT 0")
             createFilterProfiles(db)
@@ -289,5 +291,19 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
         }
         if (oldVersion < 5) createKnownCompanies(db)
         if (oldVersion < 6) createTaskAccountProgress(db)
+    }
+
+    private fun ensureAutomationComponentFlow(db: SQLiteDatabase) {
+        val hasFlow = db.rawQuery("PRAGMA table_info(automation_components)", null).use { c ->
+            var found = false
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == "flow") found = true
+            }
+            found
+        }
+        if (!hasFlow) {
+            db.execSQL("ALTER TABLE automation_components ADD COLUMN flow TEXT NOT NULL DEFAULT '自定义流程'")
+        }
     }
 }
