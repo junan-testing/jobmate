@@ -47,9 +47,6 @@ import com.jobmate.app.ui.components.IosRow
 import com.jobmate.app.ui.components.PermissionBanner
 import com.jobmate.app.ui.theme.Ios
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -72,7 +69,6 @@ fun HomeScreen(
     val quickTask = data.tasks.firstOrNull()
     val runningTask = data.tasks.firstOrNull { it.id == engine.taskId }
     val running = engine.running
-    val dateLabel = remember { SimpleDateFormat("M月d日 · EEE", Locale.CHINA).format(Date()) }
     val permissionTitle = when {
         !accessibilityOn && !notifListenerOn -> "自动化权限未开启"
         !accessibilityOn -> "自动操作权限未开启"
@@ -90,8 +86,6 @@ fun HomeScreen(
         Column(Modifier.padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(16.dp))
             Column(Modifier.padding(horizontal = 4.dp)) {
-                Text(dateLabel, fontSize = 11.sp, color = colors.secondary)
-                Spacer(Modifier.height(3.dp))
                 Text("首页", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = colors.text)
                 Spacer(Modifier.height(14.dp))
             }
@@ -164,7 +158,7 @@ fun HomeScreen(
             }
             val ctaCaption = when {
                 running -> "正在处理：${runningTask?.name ?: engine.label}"
-                quickTask != null -> "默认运行：${quickTask.name}"
+                quickTask != null -> "默认运行：任务列表中第一个任务"
                 else -> "还没有海投任务"
             }
             Text(
