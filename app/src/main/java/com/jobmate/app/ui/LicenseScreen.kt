@@ -84,14 +84,14 @@ fun LicenseScreen(onBack: () -> Unit) {
                         color = colors.text,
                     )
                     Text(
-                        "IconPark\nCopyright (c) ByteDance\nApache License 2.0",
+                        "Iconsax\nCopyright (c) Iconsax / Vuesax\nIconsax Free License",
                         fontSize = 12.sp,
                         color = colors.secondary,
                         lineHeight = 19.sp,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     Text(
-                        "本应用使用的 IconPark 双色图标按 Apache License 2.0 授权，可在个人和商业项目中免费使用。",
+                        "本应用使用的 Iconsax 免费图标可按 Iconsax Free License 用于个人和商业产品，不单独转售或再分发图标本身。",
                         fontSize = 12.sp,
                         color = colors.secondary,
                         lineHeight = 19.sp,
@@ -112,9 +112,9 @@ fun LicenseScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             IosButton(
-                text = "查看 IconPark 许可证",
+                text = "查看 Iconsax 许可证",
                 onClick = {
-                    if (!context.openUrl("https://github.com/bytedance/IconPark/blob/master/LICENSE")) {
+                    if (!context.openUrl("https://docs.iconsax.io/license-and-terms/usage-manifesto")) {
                         context.toast("未找到可打开链接的应用")
                     }
                 },

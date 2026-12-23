@@ -95,10 +95,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val MainTabs = listOf(
-    IosTab("home", "首页", iconRes = R.drawable.ic_ip_home),
-    IosTab("messages", "消息", iconRes = R.drawable.ic_ip_message_one),
-    IosTab("tasks", "海投", iconRes = R.drawable.ic_ip_play),
-    IosTab("me", "设置", iconRes = R.drawable.ic_ip_setting),
+    IosTab("home", "首页", iconRes = R.drawable.ic_ix_home),
+    IosTab("messages", "消息", iconRes = R.drawable.ic_ix_messages),
+    IosTab("tasks", "海投", iconRes = R.drawable.ic_ix_send),
+    IosTab("me", "设置", iconRes = R.drawable.ic_ix_settings),
 )
 
 @Composable

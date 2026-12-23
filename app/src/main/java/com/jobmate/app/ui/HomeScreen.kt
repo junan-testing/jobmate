@@ -39,7 +39,7 @@ import com.jobmate.app.automation.EngineStateHolder
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.sanitizeJobText
 import com.jobmate.app.ui.components.EmptyState
-import com.jobmate.app.ui.components.IconPark
+import com.jobmate.app.ui.components.AppIcon
 import com.jobmate.app.ui.components.IosCard
 import com.jobmate.app.ui.components.IosDivider
 import com.jobmate.app.ui.components.IosProgress
@@ -160,8 +160,8 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                IconPark(
-                    res = if (running) R.drawable.ic_ip_pause_one else R.drawable.ic_ip_play,
+                AppIcon(
+                    res = if (running) R.drawable.ic_ix_pause else R.drawable.ic_ix_play,
                     tint = ctaFg,
                     size = 20.dp,
                 )
@@ -191,7 +191,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 QuickActionCircle(
-                    iconRes = R.drawable.ic_ip_message_one,
+                    iconRes = R.drawable.ic_ix_followup,
                     label = "立即追聊",
                     badge = data.pendingFollowUpCount,
                 ) {
@@ -203,7 +203,7 @@ fun HomeScreen(
                     }
                 }
                 QuickActionCircle(
-                    iconRes = R.drawable.ic_ip_refresh_one,
+                    iconRes = R.drawable.ic_ix_sync,
                     label = "同步消息",
                 ) {
                     scope.launch { context.toast(app.engine.syncConversations()) }
@@ -422,7 +422,7 @@ private fun QuickActionCircle(
                     .border(1.dp, colors.separator, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                IconPark(res = iconRes, tint = colors.blue, size = 22.dp)
+                AppIcon(res = iconRes, tint = colors.blue, size = 22.dp)
             }
             if (badge > 0) {
                 Box(
