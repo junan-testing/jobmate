@@ -586,14 +586,20 @@ class ZhaopinAdapter : PlatformAdapter {
                 el.centerY < driver.screenHeight() * 45 / 100 && !el.text.contains("平台")
             }.minWithOrNull(compareBy({ it.centerY }, { it.centerX }))
             if (pick != null) {
-                driver.clickElement(pick)
+                val clicked = driver.clickElement(pick)
                 driver.sleep(600)
-                allSelected = true
-                break
+                if (clicked) {
+                    allSelected = true
+                    break
+                }
             }
             driver.sleep(350)
         }
         if (!allSelected) return false
+        repeat(4) {
+            driver.swipeVertical(up = false)
+            driver.sleep(150)
+        }
         suspend fun findConv(): UiElement? =
             driver.findElements(UiSelector(text = conv.hrName), 3).firstOrNull()
                 ?: driver.findElements(UiSelector(textContains = conv.hrName), 3).firstOrNull()
@@ -605,15 +611,11 @@ class ZhaopinAdapter : PlatformAdapter {
             waitTries++
         }
         var tries = 0
-        while (found == null && tries < 5) {
-            if (!driver.scrollForward()) break
-            driver.sleep(500)
+        while (found == null && tries < 20) {
+            if (!driver.swipeVertical(up = true)) break
+            driver.sleep(450)
             found = findConv()
             tries++
-        }
-        if (found == null) {
-            repeat(4) { driver.scrollBackward(); driver.sleep(250) }
-            found = findConv()
         }
         if (found == null) return false
         if (!driver.clickElement(found)) return false

@@ -505,29 +505,9 @@ class BossAdapter : PlatformAdapter {
         driver.sleep(1100)
         if (!driver.waitAndClick(Sel.tabMsgs, 9000)) return false
         driver.sleep(800)
-        // 自动追聊/发消息也必须在消息页「全部」分类里查找会话，避免误切到其他分类
-        var allSelected = false
-        val allSelectors = automationSelectorList(
-            Platform.BOSS, "boss.all_category",
-            UiSelector(text = "全部"),
-            UiSelector(textStartsWith = "全部"),
-        )
-        for (attempt in 0 until 4) {
-            val candidate = driver.findElements(allSelectors.first(), 20) +
-                driver.findElements(allSelectors.last(), 20)
-            val pick = candidate.distinctBy { it.left to it.top }.filter { el ->
-                el.centerY < driver.screenHeight() * 45 / 100 && !el.text.contains("平台")
-            }.minWithOrNull(compareBy({ it.centerY }, { it.centerX }))
-            if (pick != null) {
-                driver.clickElement(pick)
-                driver.sleep(650)
-                allSelected = true
-                break
-            }
-            driver.sleep(350)
-        }
-        if (!allSelected) return false
-        // 固定「全部」分类后先回到列表顶部，再只在当前分类中依次向下滑动查找，绝不切换其他分类
+        // 追聊/发消息：进入聊天页后默认就是「全部」分类，不要点击任何分类标签
+        // （顶部标签栏可横向滚动，误点/滚动会切到新招呼、仅沟通、有交换、有面试等分类）。
+        // 只在默认的「全部」分类中把会话列表回到顶部，然后向下逐页查找。
         repeat(4) {
             driver.swipeVertical(up = false)
             driver.sleep(150)
@@ -541,8 +521,10 @@ class BossAdapter : PlatformAdapter {
         }
         var tries = 0
         while (found == null && tries < 20) {
-            if (!driver.scrollForward()) break
-            driver.sleep(500)
+            // 聊天页顶部还有可横向滚动的分类栏，不能用 ACTION_SCROLL_FORWARD（可能滚到分类栏）；
+            // 必须用纵向手势滑动当前会话列表，且全程保持在「全部」分类
+            if (!driver.swipeVertical(up = true)) break
+            driver.sleep(450)
             found = findConversationElement(driver, conv)
             tries++
         }

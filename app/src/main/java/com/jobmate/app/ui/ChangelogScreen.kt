@@ -39,6 +39,14 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.9.4",
+        title = "追聊会话查找修复",
+        items = listOf(
+            "BOSS直聘自动追聊进入聊天页后不再点击任何分类标签，保持在默认「全部」分类中查找会话，避免误切到新招呼、仅沟通、有交换、有面试等分类。",
+            "查找会话改用纵向手势滑动会话列表（不再使用可能命中顶部横向分类栏的滚动动作），从列表顶部向下逐页查找联系人。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.9.3",
         title = "追聊悬浮窗暂停与退出",
         items = listOf(
