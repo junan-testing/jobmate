@@ -73,16 +73,6 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64
 
 ARM 环境编译时，用户级 `~/.gradle/gradle.properties` 配置了 `android.aapt2FromMavenOverride=/opt/aapt2-bin/aapt2`。该路径属于本机环境，不提交到仓库；`local.properties` 同样不提交。详情见 [本机 ARM/proot 构建说明](docs/构建说明.md)。
 
-## 当前提交流程
-
-- `main`：稳定发布基线分支，当前保留 `v2.8.0` 发布提交。
-- `develop`：后续开发集成分支，当前集成版本为 `v2.11.0`。
-- 功能开发使用 `feature/<主题>`；紧急问题从 `main` 创建 `hotfix/<问题>`。
-- 提交信息使用 Conventional Commits：`feat:`、`fix:`、`docs:`、`refactor:`、`chore:`。
-- **每次代码更新前，先更新受影响的说明文档**（README、CHANGELOG、docs/、应用内更新日志），确认文档与即将修改的行为一致，再修改代码并构建验证；发版时按 [版本管理规范](docs/版本管理规范.md) 与 [发版前检查清单](docs/发版前检查清单.md) 核对。
-
-完整流程见 [贡献指南](CONTRIBUTING.md)。
-
 ## 开源许可与链接
 
 - 许可证：**MIT License**，全文见 [LICENSE](LICENSE)。
@@ -93,7 +83,7 @@ ARM 环境编译时，用户级 `~/.gradle/gradle.properties` 配置了 `android
 
 ## 文档索引
 
-- [贡献指南（分支 / 提交 / 发布）](CONTRIBUTING.md)
+- [贡献指南](CONTRIBUTING.md)
 - [架构说明](docs/架构说明.md)
 - [构建说明](docs/构建说明.md)
 - [测试报告](docs/测试报告.md)
