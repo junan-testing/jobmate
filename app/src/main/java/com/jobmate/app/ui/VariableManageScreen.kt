@@ -74,7 +74,7 @@ fun VariableManageScreen(data: LoadedData, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav(
-            title = "变量管理",
+            title = "话术变量",
             onBack = onBack,
             trailing = {
                 IosIconButton(Icons.Filled.Add, "新建变量", onClick = { openEditor(null, "") })

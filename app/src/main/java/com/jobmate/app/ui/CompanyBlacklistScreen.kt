@@ -51,7 +51,7 @@ fun CompanyBlacklistScreen(data: LoadedData, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav(
-            title = "公司黑名单",
+            title = "屏蔽公司",
             onBack = onBack,
             trailing = {
                 IosIconButton(Icons.Filled.Add, "添加黑名单公司", onClick = {

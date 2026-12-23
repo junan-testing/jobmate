@@ -49,7 +49,7 @@ fun LogsScreen(data: LoadedData, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav(
-            title = "自动化日志",
+            title = "运行日志",
             onBack = onBack,
             trailing = {
                 TextButton(onClick = { confirmClear = true }, enabled = data.logs.isNotEmpty()) {

@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobmate.app.automation.AccessibilityBridge
 import com.jobmate.app.automation.Permissions
 import com.jobmate.app.JobMateApp
+import com.jobmate.app.R
 import com.jobmate.app.core.DateRangeFilter
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
@@ -94,10 +95,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val MainTabs = listOf(
-    IosTab("home", "首页", Icons.Filled.Home),
-    IosTab("messages", "消息", Icons.Filled.Email),
-    IosTab("tasks", "海投", Icons.Filled.Search),
-    IosTab("me", "设置", Icons.Filled.Settings),
+    IosTab("home", "首页", iconRes = R.drawable.ic_ip_home),
+    IosTab("messages", "消息", iconRes = R.drawable.ic_ip_message_one),
+    IosTab("tasks", "海投", iconRes = R.drawable.ic_ip_play),
+    IosTab("me", "设置", iconRes = R.drawable.ic_ip_setting),
 )
 
 @Composable

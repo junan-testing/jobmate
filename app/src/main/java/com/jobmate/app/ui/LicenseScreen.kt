@@ -75,10 +75,46 @@ fun LicenseScreen(onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+            IosCard {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Text(
+                        "第三方图标",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                    )
+                    Text(
+                        "IconPark\nCopyright (c) ByteDance\nApache License 2.0",
+                        fontSize = 12.sp,
+                        color = colors.secondary,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        "本应用使用的 IconPark 双色图标按 Apache License 2.0 授权，可在个人和商业项目中免费使用。",
+                        fontSize = 12.sp,
+                        color = colors.secondary,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             IosButton(
                 text = "在 Gitee 查看 LICENSE",
                 onClick = {
                     if (!context.openUrl("https://gitee.com/lyh53/jobmate/blob/main/LICENSE")) {
+                        context.toast("未找到可打开链接的应用")
+                    }
+                },
+                style = IosButtonStyle.Secondary,
+                height = 44.dp,
+            )
+            Spacer(Modifier.height(8.dp))
+            IosButton(
+                text = "查看 IconPark 许可证",
+                onClick = {
+                    if (!context.openUrl("https://github.com/bytedance/IconPark/blob/master/LICENSE")) {
                         context.toast("未找到可打开链接的应用")
                     }
                 },

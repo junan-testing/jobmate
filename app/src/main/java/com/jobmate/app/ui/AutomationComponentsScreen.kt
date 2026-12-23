@@ -388,7 +388,7 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
     BackHandler { handleBack() }
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
-        SubNav(title = "自动化组件", onBack = { handleBack() })
+        SubNav(title = "定位组件", onBack = { handleBack() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(8.dp))
             IosCard(Modifier.padding(horizontal = 16.dp)) {
