@@ -12,8 +12,8 @@ android {
         applicationId = "com.jobmate.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 55
-        versionName = "2.10.3"
+        versionCode = 56
+        versionName = "2.10.4"
     }
 
     buildTypes {

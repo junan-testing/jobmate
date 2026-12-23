@@ -40,6 +40,14 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.10.4",
+        title = "筛选标签拆分",
+        items = listOf(
+            "筛选标签按中英文逗号自动拆分并显示为独立标签。",
+            "任务卡更多菜单中的置顶、重置、删除操作完成后自动收起。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.10.3",
         title = "任务卡折叠与置顶",
         items = listOf(

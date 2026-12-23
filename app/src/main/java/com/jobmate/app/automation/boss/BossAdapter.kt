@@ -30,6 +30,7 @@ import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
 import com.jobmate.app.core.JobListParser
 import com.jobmate.app.core.Platform
+import com.jobmate.app.core.splitFilterTags
 
 /**
  * BOSS直聘求职端适配器。
@@ -186,10 +187,8 @@ class BossAdapter : PlatformAdapter {
         add("行业", profile.industry)
         add("融资", profile.financing)
         add("BOSS活跃", profile.activeStatus)
-        profile.extra.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }
-            .forEach { add("福利待遇", it) }
-        profile.extraTags.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }
-            .forEach { add("", it) }
+        splitFilterTags(profile.extra).forEach { add("福利待遇", it) }
+        splitFilterTags(profile.extraTags).forEach { add("", it) }
         if (fields.isEmpty()) return warnings
 
         // 真机确认：filterBarRightTabView 是右侧“职位”分类入口，不是筛选；必须按文字“筛选”进入筛选页

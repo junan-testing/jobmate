@@ -30,6 +30,7 @@ import com.jobmate.app.core.JobCard
 import com.jobmate.app.core.JobListParser
 import com.jobmate.app.core.sanitizeJobText
 import com.jobmate.app.core.sanitizeCompanyName
+import com.jobmate.app.core.splitFilterTags
 import com.jobmate.app.core.Platform
 
 /**
@@ -161,8 +162,7 @@ class ZhaopinAdapter : PlatformAdapter {
         }
         add("热门筛选", profile.hotFilter)
         add("薪资", profile.salaryLabel.ifBlank { profile.salaryText() })
-        profile.extra.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }
-            .forEach { add("职位福利", it) }
+        splitFilterTags(profile.extra).forEach { add("职位福利", it) }
         add("学历", profile.education)
         add("发布日期", profile.publishDate)
         add("经验", profile.experience)
@@ -171,8 +171,7 @@ class ZhaopinAdapter : PlatformAdapter {
         add("融资阶段", profile.financing)
         add("公司规模", profile.companySize)
         add("工作性质", profile.jobType)
-        profile.extraTags.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }
-            .forEach { fields.add(Field("", it)) }
+        splitFilterTags(profile.extraTags).forEach { fields.add(Field("", it)) }
         if (fields.isEmpty() && profile.city.isBlank()) return emptyList()
         val warnings = ArrayList<String>()
 

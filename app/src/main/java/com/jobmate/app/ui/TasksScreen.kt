@@ -62,6 +62,7 @@ import com.jobmate.app.core.LoopMath
 import com.jobmate.app.core.Platform
 import com.jobmate.app.core.DateRangeFilter
 import com.jobmate.app.core.sanitizeJobText
+import com.jobmate.app.core.splitFilterTags
 import com.jobmate.app.core.Task
 import com.jobmate.app.core.TaskStatus
 import com.jobmate.app.ui.components.EmptyState
@@ -609,14 +610,20 @@ private fun TaskCard(
                         label = if (task.pinned) "取消置顶" else "置顶任务",
                         description = "同时仅支持置顶 1 个任务",
                         tint = if (task.pinned) colors.blue else colors.text,
-                        onClick = onTogglePin,
+                        onClick = {
+                            actionsExpanded = false
+                            onTogglePin()
+                        },
                     )
                     Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
                     TaskMenuRow(
                         icon = Icons.Filled.Refresh,
                         label = "重置进度",
                         description = "仅清零任务计数",
-                        onClick = onReset,
+                        onClick = {
+                            actionsExpanded = false
+                            onReset()
+                        },
                     )
                     Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
                     TaskMenuRow(
@@ -624,7 +631,10 @@ private fun TaskCard(
                         label = "删除任务",
                         description = "删除任务，但保留投递记录",
                         tint = colors.red,
-                        onClick = onDelete,
+                        onClick = {
+                            actionsExpanded = false
+                            onDelete()
+                        },
                     )
                 }
             }
@@ -746,13 +756,9 @@ private fun TaskRuleMetricA(
             )
         }
         Text(
-            value,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = colors.secondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
+            value, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+            color = colors.secondary, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
@@ -973,8 +979,8 @@ private fun taskFilterChips(p: FilterProfile?): List<String> {
     add("发布", p.publishDate)
     add("热门", p.hotFilter)
     add("活跃", p.activeStatus)
-    add("福利", p.extra)
-    add("标签", p.extraTags)
+    splitFilterTags(p.extra).forEach { out.add("福利 $it") }
+    splitFilterTags(p.extraTags).forEach { out.add("标签 $it") }
     return out.distinct()
 }
 
