@@ -11,10 +11,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * IconPark Two-tone 图标。PNG 资源保留 alpha 双色层次，tint 会保持浅色层与深色层的差异。
+ * Iconsax Linear 图标。PNG 资源保留透明通道，Compose 的 tint 会覆盖图标颜色。
  */
 @Composable
-fun IconPark(
+fun AppIcon(
     @DrawableRes res: Int,
     tint: Color,
     modifier: Modifier = Modifier,

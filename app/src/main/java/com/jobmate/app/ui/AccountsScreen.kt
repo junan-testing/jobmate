@@ -46,7 +46,7 @@ import com.jobmate.app.core.Account
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.Platform
 import com.jobmate.app.ui.components.EmptyState
-import com.jobmate.app.ui.components.IconPark
+import com.jobmate.app.ui.components.AppIcon
 import com.jobmate.app.ui.components.IosAvatar
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
@@ -94,7 +94,7 @@ fun AccountsScreen(data: LoadedData, onBack: () -> Unit) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.accentText),
                 ) {
-                    IconPark(res = R.drawable.ic_ip_add, tint = colors.accentText, size = 18.dp)
+                    AppIcon(res = R.drawable.ic_ix_add, tint = colors.accentText, size = 18.dp)
                     Spacer(Modifier.width(3.dp))
                     Text("添加", fontSize = 14.sp)
                 }
@@ -345,7 +345,7 @@ private fun AccountCard(
                         .padding(horizontal = 5.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconPark(res = R.drawable.ic_ip_more_three, tint = colors.secondary, size = 18.dp)
+                    AppIcon(res = R.drawable.ic_ix_more, tint = colors.secondary, size = 18.dp)
                     Spacer(Modifier.width(2.dp))
                     Text("更多", fontSize = 10.5.sp, color = colors.secondary)
                 }
@@ -356,14 +356,14 @@ private fun AccountCard(
                     DropdownMenuItem(
                         text = { Text("编辑账号") },
                         leadingIcon = {
-                            IconPark(res = R.drawable.ic_ip_edit, tint = colors.text, size = 18.dp)
+                            AppIcon(res = R.drawable.ic_ix_edit, tint = colors.text, size = 18.dp)
                         },
                         onClick = onEdit,
                     )
                     DropdownMenuItem(
                         text = { Text("删除账号", color = colors.red) },
                         leadingIcon = {
-                            IconPark(res = R.drawable.ic_ip_delete, tint = colors.red, size = 18.dp)
+                            AppIcon(res = R.drawable.ic_ix_delete, tint = colors.red, size = 18.dp)
                         },
                         onClick = onDelete,
                     )

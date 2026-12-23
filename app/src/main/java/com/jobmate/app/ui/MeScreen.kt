@@ -37,7 +37,7 @@ import com.jobmate.app.R
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.LoginState
 import com.jobmate.app.core.Platform
-import com.jobmate.app.ui.components.IconPark
+import com.jobmate.app.ui.components.AppIcon
 import com.jobmate.app.ui.components.IosDivider
 import com.jobmate.app.ui.components.IosSwitch
 import com.jobmate.app.ui.theme.Ios
@@ -94,7 +94,7 @@ fun MeScreen(
             SectionLabel("招聘账号")
             SettingsGroup {
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_user,
+                    iconRes = R.drawable.ic_ix_accounts,
                     title = "招聘账号",
                     subtitle = accountSummary,
                     trailingText = if (loggedInCount > 0) "$loggedInCount 个已登录" else null,
@@ -105,7 +105,7 @@ fun MeScreen(
             SectionLabel("运行权限")
             SettingsGroup {
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_click,
+                    iconRes = R.drawable.ic_ix_auto_operation,
                     title = "自动操作权限",
                     subtitle = "无障碍服务 · 投递与发送消息",
                     trailing = { StatusBadge(accessibilityOn) },
@@ -117,7 +117,7 @@ fun MeScreen(
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_bell_ring,
+                    iconRes = R.drawable.ic_ix_message_read,
                     title = "消息读取权限",
                     subtitle = "通知使用权 · 读取招聘 App 通知",
                     trailing = { StatusBadge(notifListenerOn) },
@@ -132,7 +132,7 @@ fun MeScreen(
             SectionLabel("自动化")
             SettingsGroup {
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_refresh_one,
+                    iconRes = R.drawable.ic_ix_repeat,
                     title = "自动追聊",
                     subtitle = "到点后自动发送追聊",
                     trailing = {
@@ -144,21 +144,21 @@ fun MeScreen(
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_message_one,
+                    iconRes = R.drawable.ic_ix_rules,
                     title = "追聊规则",
                     subtitle = "延迟、次数、间隔与时段",
                     onClick = onOpenRules,
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_setting,
+                    iconRes = R.drawable.ic_ix_component,
                     title = "定位组件",
                     subtitle = "调整招聘 App 的界面定位",
                     onClick = onOpenComponents,
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_list_one,
+                    iconRes = R.drawable.ic_ix_log,
                     title = "运行日志",
                     subtitle = "查看最近的操作与错误记录",
                     onClick = onOpenLogs,
@@ -168,28 +168,28 @@ fun MeScreen(
             SectionLabel("话术与名单")
             SettingsGroup {
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_doc_detail,
+                    iconRes = R.drawable.ic_ix_template,
                     title = "话术模板",
                     subtitle = "打招呼、追聊与快捷回复",
                     onClick = onOpenTemplates,
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_source_code,
+                    iconRes = R.drawable.ic_ix_variable,
                     title = "话术变量",
                     subtitle = "内置变量与自定义变量",
                     onClick = onOpenVariables,
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_forbid,
+                    iconRes = R.drawable.ic_ix_forbid,
                     title = "屏蔽公司",
                     subtitle = "命中后不再自动投递（${data.companyBlacklist.size} 家）",
                     onClick = onOpenBlacklist,
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_building_two,
+                    iconRes = R.drawable.ic_ix_building,
                     title = "已投公司",
                     subtitle = "历史投递过的公司，后续不再自动投递（${data.knownCompanies.size} 家）",
                     onClick = onOpenAppliedCompanies,
@@ -199,7 +199,7 @@ fun MeScreen(
             SectionLabel("外观")
             SettingsGroup {
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_paint,
+                    iconRes = R.drawable.ic_ix_palette,
                     title = "主题与配色",
                     subtitle = "明暗模式、配色与悬浮窗外观",
                     onClick = onOpenAppearance,
@@ -209,21 +209,21 @@ fun MeScreen(
             SectionLabel("帮助与关于")
             SettingsGroup {
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_book_open,
+                    iconRes = R.drawable.ic_ix_guide,
                     title = "使用说明",
                     subtitle = "四步首次引导与功能说明",
                     onClick = onOpenGuide,
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_shield,
+                    iconRes = R.drawable.ic_ix_privacy,
                     title = "数据与隐私",
                     subtitle = "本地存储、权限与数据删除",
                     onClick = onOpenPrivacy,
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(
-                    iconRes = R.drawable.ic_ip_info,
+                    iconRes = R.drawable.ic_ix_info,
                     title = "关于海投助手",
                     subtitle = "版本、开源许可与开发者",
                     onClick = onOpenAbout,
@@ -281,7 +281,7 @@ private fun SettingsRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         ) {
-            IconPark(res = iconRes, tint = colors.blue, size = 20.dp)
+            AppIcon(res = iconRes, tint = colors.blue, size = 20.dp)
         }
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {

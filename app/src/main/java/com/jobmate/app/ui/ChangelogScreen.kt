@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,169 +39,96 @@ private data class ChangelogRelease(
 )
 
 private val CHANGELOG = listOf(
-    ChangelogRelease(
-        version = "2.12.0",
-        title = "首页、设置与招聘账号重构",
-        items = listOf(
-            "首页改为极简专注布局，突出今日投递和主要操作。",
-            "设置页重新分组与命名，招聘账号改为分组卡片和居中编辑弹窗。",
-            "首页、设置、招聘账号及底部导航统一使用 IconPark 双色图标。",
-            "所有开关按钮的开启颜色统一跟随主题强调色。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.11.0",
-        title = "首次引导与关于页",
-        items = listOf(
-            "使用说明新增四步自动引导，支持逐项权限设置与操作演示。",
-            "新增数据与隐私页面，详细说明本地存储、权限用途与删除方式。",
-            "新增关于海投助手页面，提供版本、开源许可与 Gitee 入口。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.10.4",
-        title = "筛选标签拆分",
-        items = listOf(
-            "筛选标签按中英文逗号自动拆分并显示为独立标签。",
-            "任务卡更多菜单中的置顶、重置、删除操作完成后自动收起。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.10.3",
-        title = "任务卡折叠与置顶",
-        items = listOf(
-            "关键词与筛选合并为一个折叠区，使用箭头图标切换。",
-            "新增任务置顶，同一时间仅置顶一个任务。",
-            "置顶、重置、删除收纳到更多菜单。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.10.2",
-        title = "界面与悬浮窗优化",
-        items = listOf(
-            "任务卡关键词与筛选条件支持摘要折叠，展开采用侧栏分组。",
-            "任务规则改为极简分隔样式。",
-            "悬浮窗设置改为双卡布局，新增面板不透明度与面板预览。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.10.1",
-        title = "自动化组件文案精简",
-        items = listOf(
-            "移除自动化组件页面多余的说明与步骤数量文字。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.10.0",
-        title = "组件、主题与数据优化",
-        items = listOf(
-            "优化自动化组件说明、流程分隔与图标样式，修复底部内容遮挡。",
-            "配色自定义改为渐变色相面板，悬浮窗新增气泡预览。",
-            "清理已投公司名单中的薪资和聊天记录误识别数据。",
-            "使用说明改版，任务规则信息层级优化。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.9.11",
-        title = "自动化组件流程与界面优化",
-        items = listOf(
-            "海投流程按第 1 轮与第 2 轮起两列展示，后续轮次不再重复搜索步骤。",
-            "修正账号和追聊流程展示，步骤统一编号。",
-            "重新设计自动化组件页面与编辑弹窗，设置入口更换图标。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.9.10",
-        title = "消息日期筛选调整",
-        items = listOf(
-            "今日追聊不显示日期筛选。",
-            "待追聊日期筛选移除近30天选项。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.9.9",
-        title = "快捷跳转与日期筛选",
-        items = listOf(
-            "首页统计卡片支持点击跳转，投递记录与消息新增日期筛选。",
-            "找不到对应 HR/公司的会话自动移出待追聊，并记录日志。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.9.8",
-        title = "投递流程修复",
-        items = listOf("修复打招呼后未自动退出聊天页的问题。"),
-    ),
-    ChangelogRelease(
-        version = "2.9.7",
-        title = "追聊提示与界面优化",
-        items = listOf(
-            "自动追聊改用姓名 + 公司搜索匹配。",
-            "追聊跳过或核对不通过时给出提示。",
-            "修复悬浮窗暂停后继续投递异常暂停的问题。",
-            "更新日志精简，任务卡更紧凑。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.9.0",
-        title = "顺序投递与主题配色",
-        items = listOf(
-            "海投顺序投递、主题配色与自动化组件流程。",
-            "已投递公司名单、追聊悬浮窗控制、任务重置。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.8.0",
-        title = "颜色与交互优化",
-        items = listOf("气泡透明度、HSV 色盘与悬浮窗吸附优化。"),
-    ),
-    ChangelogRelease(
-        version = "2.7.0",
-        title = "设置与颜色外观",
-        items = listOf("「我的」改为「设置」，新增颜色与外观设置。"),
-    ),
-    ChangelogRelease(
-        version = "2.6.0",
-        title = "同步与悬浮窗优化",
-        items = listOf("消息同步与悬浮窗升级，支持暂停、退出和任务列表。"),
-    ),
-    ChangelogRelease(
-        version = "2.5.0",
-        title = "自动化组件流程化",
-        items = listOf("自动化组件按流程展示，悬浮窗支持常驻与贴边吸附。"),
-    ),
-    ChangelogRelease(
-        version = "2.4.x",
-        title = "同步与工具完善",
-        items = listOf(
-            "完善 BOSS/智联 同步、公司识别与投递流程。",
-            "新增黑名单、变量管理与自动化组件管理。",
-        ),
-    ),
-    ChangelogRelease(
-        version = "2.3.0",
-        title = "首次初始化与防重复投递",
-        items = listOf("首次初始化、历史公司防重复投递与同步进度悬浮窗。"),
-    ),
-    ChangelogRelease(
-        version = "2.2.0",
-        title = "稳定性与交互完善",
-        items = listOf("修复追聊、打招呼发送与会话匹配。"),
-    ),
-    ChangelogRelease(
-        version = "2.1.0",
-        title = "海投助手全新形象",
-        items = listOf("更名为海投助手，启用新图标与启动动画。"),
-    ),
-    ChangelogRelease(
-        version = "2.0.0",
-        title = "筛选方案与任务向导",
-        items = listOf("首次引导、三步任务向导与筛选方案。"),
-    ),
-    ChangelogRelease(
-        version = "1.0.0",
-        title = "首个版本",
-        items = listOf("账号管理、消息中心、海投与自动追聊。"),
-    ),
+    ChangelogRelease("2.13.0", "日志与图标优化", listOf(
+        "新增运行日志模糊搜索与日志详情查看。",
+        "优化应用图标，统一替换为 Iconsax。",
+    )),
+    ChangelogRelease("2.12.0", "首页与设置重构", listOf(
+        "优化首页布局，突出今日投递与主要操作。",
+        "优化设置页分组，新增招聘账号分组卡片与居中编辑弹窗。",
+        "优化应用图标与开关样式。",
+    )),
+    ChangelogRelease("2.11.0", "首次引导与说明页", listOf(
+        "新增四步首次引导，支持权限跳转与操作演示。",
+        "新增数据与隐私、关于和开源许可页面。",
+        "优化首次启动流程与权限入口。",
+    )),
+    ChangelogRelease("2.10.4", "筛选标签修复", listOf(
+        "修复筛选标签未按中英文逗号拆分的问题。",
+        "优化任务卡菜单操作后的收起行为。",
+    )),
+    ChangelogRelease("2.10.3", "任务卡折叠与置顶", listOf(
+        "优化关键词与筛选折叠展示。",
+        "新增任务置顶，同一时间仅支持一个任务。",
+        "优化任务卡更多菜单。",
+    )),
+    ChangelogRelease("2.10.2", "界面与悬浮窗优化", listOf(
+        "优化任务卡筛选折叠与规则展示。",
+        "优化悬浮窗设置布局与不透明度设置。",
+    )),
+    ChangelogRelease("2.10.1", "组件文案优化", listOf(
+        "优化自动化组件页面说明文案。",
+    )),
+    ChangelogRelease("2.10.0", "组件与数据优化", listOf(
+        "优化自动化组件与使用说明界面。",
+        "优化主题配色与悬浮窗预览。",
+        "修复已投公司名单中的误识别数据。",
+    )),
+    ChangelogRelease("2.9.11", "组件流程优化", listOf(
+        "优化自动化组件页面与编辑流程。",
+        "优化海投流程步骤展示。",
+    )),
+    ChangelogRelease("2.9.10", "消息筛选调整", listOf(
+        "优化消息日期筛选选项。",
+    )),
+    ChangelogRelease("2.9.9", "快捷跳转与筛选", listOf(
+        "新增首页快捷跳转与日期筛选。",
+        "优化待追聊列表清理与日志记录。",
+    )),
+    ChangelogRelease("2.9.8", "投递流程修复", listOf(
+        "修复打招呼后未退出聊天页的问题。",
+    )),
+    ChangelogRelease("2.9.7", "追聊与悬浮窗优化", listOf(
+        "优化自动追聊匹配与提示。",
+        "修复悬浮窗暂停后继续投递异常的问题。",
+    )),
+    ChangelogRelease("2.9.0", "顺序投递与主题配色", listOf(
+        "新增顺序投递、主题配色与自动化组件流程。",
+        "新增已投公司名单、任务重置与悬浮窗控制。",
+    )),
+    ChangelogRelease("2.8.0", "颜色与交互优化", listOf(
+        "优化气泡透明度与悬浮窗吸附。",
+        "优化颜色选择与外观设置。",
+    )),
+    ChangelogRelease("2.7.0", "设置与颜色外观", listOf(
+        "优化设置页，新增颜色与外观设置。",
+    )),
+    ChangelogRelease("2.6.0", "同步与悬浮窗优化", listOf(
+        "优化消息同步与悬浮窗操作。",
+    )),
+    ChangelogRelease("2.5.0", "自动化组件与悬浮窗", listOf(
+        "优化自动化组件流程与悬浮窗常驻。",
+    )),
+    ChangelogRelease("2.4.x", "同步与工具完善", listOf(
+        "新增公司黑名单、变量管理与自动化组件管理。",
+        "优化 BOSS直聘与智联招聘同步和投递流程。",
+    )),
+    ChangelogRelease("2.3.0", "首次初始化", listOf(
+        "新增首次初始化与防重复投递。",
+        "优化同步进度悬浮窗。",
+    )),
+    ChangelogRelease("2.2.0", "稳定性修复", listOf(
+        "修复追聊与打招呼发送异常。",
+    )),
+    ChangelogRelease("2.1.0", "应用形象更新", listOf(
+        "优化应用名称、图标与启动动画。",
+    )),
+    ChangelogRelease("2.0.0", "任务向导与筛选方案", listOf(
+        "新增首次引导、任务向导与筛选方案。",
+    )),
+    ChangelogRelease("1.0.0", "首个版本", listOf(
+        "新增账号管理、消息中心、海投与自动追聊。",
+    )),
 )
 
 @Composable
