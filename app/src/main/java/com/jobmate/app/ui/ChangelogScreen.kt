@@ -40,6 +40,15 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.10.3",
+        title = "任务卡折叠与置顶",
+        items = listOf(
+            "关键词与筛选合并为一个折叠区，使用箭头图标切换。",
+            "新增任务置顶，同一时间仅置顶一个任务。",
+            "置顶、重置、删除收纳到更多菜单。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.10.2",
         title = "界面与悬浮窗优化",
         items = listOf(

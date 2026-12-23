@@ -164,6 +164,7 @@ data class Task(
     val failed: Int = 0,
     val lastRunAt: Long = 0,
     val createdAt: Long = 0,
+    val pinned: Boolean = false,
 )
 
 data class FollowUpRule(

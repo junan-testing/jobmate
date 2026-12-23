@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.List
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -229,6 +232,13 @@ fun TasksScreen(
                             },
                             onEdit = { onEditTask(task.id) },
                             onDelete = { pendingDelete = task },
+                            onTogglePin = {
+                                val pin = !task.pinned
+                                scope.launch {
+                                    app.store.setTaskPinned(task.id, pin)
+                                    context.toast(if (pin) "已置顶：${task.name}" else "已取消置顶")
+                                }
+                            },
                         )
                     }
                 }
@@ -382,6 +392,7 @@ private fun TaskCard(
     onReset: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onTogglePin: () -> Unit,
 ) {
     val colors = Ios.colors
     val finished = task.maxTotal > 0 && task.executed >= task.maxTotal
@@ -397,8 +408,8 @@ private fun TaskCard(
         task.executed > 0 -> colors.orange
         else -> colors.secondary
     }
-    var keywordsExpanded by rememberSaveable(task.id) { mutableStateOf(false) }
-    var filtersExpanded by rememberSaveable(task.id) { mutableStateOf(false) }
+    var configExpanded by rememberSaveable(task.id) { mutableStateOf(false) }
+    var actionsExpanded by rememberSaveable(task.id) { mutableStateOf(false) }
     IosCard(Modifier.padding(horizontal = 16.dp)) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -411,6 +422,10 @@ private fun TaskCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (task.pinned) {
+                    IosPill("置顶", colors.blue)
+                    Spacer(Modifier.width(6.dp))
+                }
                 IosPill(statusLabel, statusColor)
             }
             Spacer(Modifier.height(8.dp))
@@ -449,32 +464,63 @@ private fun TaskCard(
             if (keywordList.isNotEmpty() || filterChips.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
-                if (keywordList.isNotEmpty()) {
-                    TaskConfigFoldGroup(
-                        label = "关键词",
-                        count = keywordList.size,
-                        summary = keywordList.joinToString("、"),
-                        chips = keywordList,
-                        expanded = keywordsExpanded,
-                        onToggle = { keywordsExpanded = !keywordsExpanded },
-                        tint = colors.blue,
-                        keywordStyle = true,
+                val configTitle = when {
+                    keywordList.isNotEmpty() && filterChips.isNotEmpty() -> "关键词与筛选"
+                    keywordList.isNotEmpty() -> "关键词"
+                    else -> "筛选条件"
+                }
+                val configSummary = listOfNotNull(
+                    if (keywordList.isNotEmpty()) "${keywordList.size} 项关键词" else null,
+                    if (filterChips.isNotEmpty()) "${filterChips.size} 项筛选" else null,
+                ).joinToString(" · ")
+                Row(
+                    Modifier.fillMaxWidth().height(44.dp).clickable { configExpanded = !configExpanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        configTitle,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        if (configExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (configExpanded) "收起关键词与筛选" else "展开关键词与筛选",
+                        tint = colors.secondary,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                if (keywordList.isNotEmpty() && filterChips.isNotEmpty()) {
-                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
-                }
-                if (filterChips.isNotEmpty()) {
-                    TaskConfigFoldGroup(
-                        label = "筛选条件",
-                        count = filterChips.size,
-                        summary = filterChips.joinToString(" · "),
-                        chips = filterChips,
-                        expanded = filtersExpanded,
-                        onToggle = { filtersExpanded = !filtersExpanded },
-                        tint = colors.tertiary,
-                        keywordStyle = false,
+                if (!configExpanded) {
+                    Text(
+                        configSummary,
+                        fontSize = 11.sp,
+                        color = colors.secondary,
+                        modifier = Modifier.padding(bottom = 9.dp),
                     )
+                } else {
+                    if (keywordList.isNotEmpty()) {
+                        TaskConfigSideGroup(
+                            label = "关键词",
+                            count = keywordList.size,
+                            chips = keywordList,
+                            tint = colors.blue,
+                            keywordStyle = true,
+                        )
+                    }
+                    if (keywordList.isNotEmpty() && filterChips.isNotEmpty()) {
+                        Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+                    }
+                    if (filterChips.isNotEmpty()) {
+                        TaskConfigSideGroup(
+                            label = "筛选条件",
+                            count = filterChips.size,
+                            chips = filterChips,
+                            tint = colors.tertiary,
+                            keywordStyle = false,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -536,20 +582,51 @@ private fun TaskCard(
                 }
                 IosButton("编辑", onEdit, Modifier.weight(1f), style = IosButtonStyle.Secondary, height = 36.dp)
                 IosIconButton(
-                    icon = Icons.Filled.Refresh,
-                    contentDescription = "重置任务进度",
-                    onClick = onReset,
-                    tint = colors.blue,
-                    enabled = !running,
+                    icon = if (actionsExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (actionsExpanded) "收起更多操作" else "更多操作",
+                    onClick = { actionsExpanded = !actionsExpanded },
+                    tint = colors.secondary,
                     size = 36.dp,
                 )
-                IosIconButton(
-                    icon = Icons.Filled.Delete,
-                    contentDescription = "删除任务",
-                    onClick = onDelete,
-                    tint = colors.red,
-                    size = 36.dp,
-                )
+            }
+            if (actionsExpanded) {
+                Spacer(Modifier.height(8.dp))
+                val menuShape = RoundedCornerShape(12.dp)
+                Column(
+                    Modifier.fillMaxWidth().clip(menuShape)
+                        .border(1.dp, colors.separator, menuShape),
+                ) {
+                    Text(
+                        "备注：置顶新任务时，原置顶任务会自动取消置顶。",
+                        fontSize = 10.sp,
+                        color = colors.tertiary,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+                    TaskMenuRow(
+                        icon = Icons.Filled.Place,
+                        label = if (task.pinned) "取消置顶" else "置顶任务",
+                        description = "同时仅支持置顶 1 个任务",
+                        tint = if (task.pinned) colors.blue else colors.text,
+                        onClick = onTogglePin,
+                    )
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+                    TaskMenuRow(
+                        icon = Icons.Filled.Refresh,
+                        label = "重置进度",
+                        description = "仅清零任务计数",
+                        onClick = onReset,
+                    )
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+                    TaskMenuRow(
+                        icon = Icons.Filled.Delete,
+                        label = "删除任务",
+                        description = "删除任务，但保留投递记录",
+                        tint = colors.red,
+                        onClick = onDelete,
+                    )
+                }
             }
         }
     }
@@ -557,43 +634,22 @@ private fun TaskCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskConfigFoldGroup(
+private fun TaskConfigSideGroup(
     label: String,
     count: Int,
-    summary: String,
     chips: List<String>,
-    expanded: Boolean,
-    onToggle: () -> Unit,
     tint: Color,
     keywordStyle: Boolean,
 ) {
     val colors = Ios.colors
-    if (!expanded) {
-        Row(
-            Modifier.fillMaxWidth().height(44.dp).clickable(onClick = onToggle),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.width(56.dp))
-            Text(
-                summary,
-                fontSize = 11.sp,
-                color = colors.secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("展开", fontSize = 11.sp, color = colors.blue)
-        }
-        return
-    }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        Column(
-            Modifier.width(64.dp).clickable(onClick = onToggle).padding(vertical = 2.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(12.dp).clip(RoundedCornerShape(1.5.dp)).background(tint))
-                Spacer(Modifier.width(5.dp))
+        Row(Modifier.width(64.dp)) {
+            Box(
+                Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(1.5.dp))
+                    .background(tint),
+            )
+            Spacer(Modifier.width(5.dp))
+            Column {
                 Text(
                     label,
                     fontSize = 12.sp,
@@ -602,9 +658,8 @@ private fun TaskConfigFoldGroup(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Text("$count 项", fontSize = 10.sp, color = colors.tertiary, modifier = Modifier.padding(top = 3.dp))
             }
-            Text("$count 项", fontSize = 10.sp, color = colors.tertiary, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
-            Text("收起", fontSize = 10.5.sp, color = colors.blue, modifier = Modifier.padding(start = 8.dp, top = 5.dp))
         }
         Spacer(Modifier.width(8.dp))
         FlowRow(
@@ -632,6 +687,37 @@ private fun TaskConfigFoldGroup(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TaskMenuRow(
+    icon: ImageVector,
+    label: String,
+    description: String? = null,
+    tint: Color? = null,
+    onClick: () -> Unit,
+) {
+    val colors = Ios.colors
+    val itemTint = tint ?: colors.text
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).clickable(onClick = onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = itemTint, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = itemTint, maxLines = 1)
+        if (description != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                description,
+                fontSize = 9.5.sp,
+                color = if (itemTint == colors.red) colors.red.copy(alpha = 0.72f) else colors.tertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

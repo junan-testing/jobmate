@@ -4,7 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 11) {
+class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 12) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -107,7 +107,8 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
               skipped INTEGER NOT NULL DEFAULT 0,
               failed INTEGER NOT NULL DEFAULT 0,
               last_run_at INTEGER NOT NULL DEFAULT 0,
-              created_at INTEGER NOT NULL
+              created_at INTEGER NOT NULL,
+              pinned INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
         )
@@ -266,6 +267,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
         if (oldVersion < 8) createAutomationComponents(db)
         if (oldVersion < 9) ensureAutomationComponentFlow(db)
         if (oldVersion < 11) ensureConversationFollowUpExcluded(db)
+        if (oldVersion < 12) ensureTaskPinned(db)
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN filter_profile_id INTEGER NOT NULL DEFAULT 0")
             createFilterProfiles(db)
@@ -336,6 +338,20 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
         }
         if (!hasColumn) {
             db.execSQL("ALTER TABLE conversations ADD COLUMN followup_excluded INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    private fun ensureTaskPinned(db: SQLiteDatabase) {
+        val hasColumn = db.rawQuery("PRAGMA table_info(tasks)", null).use { c ->
+            var found = false
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == "pinned") found = true
+            }
+            found
+        }
+        if (!hasColumn) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
         }
     }
 }

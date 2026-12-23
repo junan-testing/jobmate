@@ -74,7 +74,7 @@ class DataStore(context: Context) {
         val conversations = db.rawQuery("SELECT * FROM conversations ORDER BY last_message_at DESC, id DESC", null).use { c ->
             buildList { while (c.moveToNext()) add(readConversation(c)) }
         }
-        val tasks = db.rawQuery("SELECT * FROM tasks ORDER BY id DESC", null).use { c ->
+        val tasks = db.rawQuery("SELECT * FROM tasks ORDER BY pinned DESC, id DESC", null).use { c ->
             buildList { while (c.moveToNext()) add(readTask(c)) }
         }
         val applications = db.rawQuery("SELECT * FROM applications ORDER BY applied_at DESC, id DESC", null).use { c ->
@@ -1146,6 +1146,31 @@ class DataStore(context: Context) {
         reload()
     }
 
+    /** 置顶任务；同一时间只保留一个置顶任务，置顶新任务时自动取消旧置顶。 */
+    suspend fun setTaskPinned(taskId: Long, pinned: Boolean) {
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            val exists = db.rawQuery("SELECT 1 FROM tasks WHERE id=?", arrayOf(taskId.toString())).use { it.moveToFirst() }
+            if (exists) {
+                db.beginTransaction()
+                try {
+                    if (pinned) {
+                        db.execSQL(
+                            "UPDATE tasks SET pinned = CASE WHEN id = ? THEN 1 ELSE 0 END",
+                            arrayOf<Any>(taskId),
+                        )
+                    } else {
+                        db.execSQL("UPDATE tasks SET pinned = 0 WHERE id = ?", arrayOf<Any>(taskId))
+                    }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
+        }
+        reload()
+    }
+
     suspend fun getTask(id: Long): Task? = withContext(Dispatchers.IO) {
         helper.readableDatabase.rawQuery("SELECT * FROM tasks WHERE id=?", arrayOf(id.toString())).use { c ->
             if (c.moveToFirst()) readTask(c) else null
@@ -1745,6 +1770,7 @@ class DataStore(context: Context) {
         failed = c.getInt(c.getColumnIndexOrThrow("failed")),
         lastRunAt = c.getLong(c.getColumnIndexOrThrow("last_run_at")),
         createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
+        pinned = c.getColumnIndex("pinned").let { idx -> idx >= 0 && c.getInt(idx) == 1 },
     )
 
     private fun readFilterProfile(c: Cursor): FilterProfile = FilterProfile(
