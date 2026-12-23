@@ -102,9 +102,15 @@ fun MessagesScreen(
     } else {
         platformConversations.filter { conversationMatches(it, searchQuery, data.account(it.accountId)?.nickname.orEmpty()) }
     }
+    // 今日已追聊本身就是当天范围，不叠加日期筛选；待追聊不提供「近30天」选项
+    val effectiveDateFilter = when {
+        filter == 3 -> DateRangeFilter.ALL
+        filter == 2 && dateFilter == DateRangeFilter.LAST_30_DAYS -> DateRangeFilter.ALL
+        else -> dateFilter
+    }
     val datedConversations = searchedConversations.filter { conv ->
         val activityAt = maxOf(conv.lastMessageAt, conv.lastFollowAt)
-        DateRangeFilter.matches(activityAt, dateFilter, now)
+        DateRangeFilter.matches(activityAt, effectiveDateFilter, now)
     }
     val filtered = when (filter) {
         1 -> datedConversations.filter { it.unread > 0 }
@@ -164,10 +170,18 @@ fun MessagesScreen(
                     selected = platformFilter,
                     onSelect = { onPlatformFilterChange(it) },
                 )
-                IosDateFilterBar(
-                    selected = dateFilter,
-                    onSelect = onDateFilterChange,
-                )
+                if (filter != 3) {
+                    val dateOptions = if (filter == 2) {
+                        DateRangeFilter.labels.dropLast(1)
+                    } else {
+                        DateRangeFilter.labels
+                    }
+                    IosDateFilterBar(
+                        selected = effectiveDateFilter,
+                        onSelect = onDateFilterChange,
+                        options = dateOptions,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -191,13 +205,13 @@ fun MessagesScreen(
                 title = when {
                     conversations.isEmpty() -> "还没有会话"
                     searchQuery.isNotBlank() -> "未找到匹配的会话"
-                    dateFilter != DateRangeFilter.ALL -> "当前日期范围内没有会话"
+                    effectiveDateFilter != DateRangeFilter.ALL -> "当前日期范围内没有会话"
                     else -> "没有符合条件的会话"
                 },
                 message = if (searchQuery.isNotBlank()) {
                     "换个关键词试试，或清空搜索条件。"
                 } else {
-                    if (dateFilter != DateRangeFilter.ALL) {
+                    if (effectiveDateFilter != DateRangeFilter.ALL) {
                         "切换到「不限」或选择其他日期范围查看。"
                     } else {
                         "HR 发来的新消息会通过通知自动汇总到这里；也可以在右上角手动从招聘 App 同步消息。"

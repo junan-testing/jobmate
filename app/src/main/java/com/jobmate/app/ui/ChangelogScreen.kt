@@ -39,6 +39,14 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.9.10",
+        title = "消息日期筛选调整",
+        items = listOf(
+            "今日追聊不显示日期筛选。",
+            "待追聊日期筛选移除近30天选项。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.9.9",
         title = "快捷跳转与日期筛选",
         items = listOf(

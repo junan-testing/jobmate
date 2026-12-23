@@ -317,7 +317,14 @@ fun AppRoot() {
                             data = data,
                             accessibilityOn = accessibilityOn,
                             filter = messagesFilter,
-                            onFilterChange = { messagesFilter = it },
+                            onFilterChange = { newFilter ->
+                                messagesFilter = newFilter
+                                if (newFilter == 3 ||
+                                    (newFilter == 2 && messagesDateFilter == DateRangeFilter.LAST_30_DAYS)
+                                ) {
+                                    messagesDateFilter = DateRangeFilter.ALL
+                                }
+                            },
                             platformFilter = messagesPlatformFilter,
                             onPlatformFilterChange = { messagesPlatformFilter = it },
                             searchQuery = messagesQuery,
