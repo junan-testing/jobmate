@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +39,16 @@ private data class ChangelogRelease(
 )
 
 private val CHANGELOG = listOf(
+    ChangelogRelease(
+        version = "2.10.0",
+        title = "组件、主题与数据优化",
+        items = listOf(
+            "优化自动化组件说明、流程分隔与图标样式，修复底部内容遮挡。",
+            "配色自定义改为渐变色相面板，悬浮窗新增气泡预览。",
+            "清理已投公司名单中的薪资和聊天记录误识别数据。",
+            "使用说明改版，任务规则信息层级优化。",
+        ),
+    ),
     ChangelogRelease(
         version = "2.9.11",
         title = "自动化组件流程与界面优化",
@@ -149,7 +160,7 @@ fun ChangelogScreen(onBack: () -> Unit) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             .getOrNull().orEmpty()
     }
-    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav(title = "更新日志", onBack = onBack)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())

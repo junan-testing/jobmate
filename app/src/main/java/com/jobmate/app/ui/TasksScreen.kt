@@ -1,6 +1,7 @@
 package com.jobmate.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -546,33 +547,34 @@ private fun TaskCard(
                     fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.text,
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+            Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp),
-                verticalAlignment = Alignment.Top,
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TaskRuleMetric("每日上限", "${task.dailyCap} 个", Modifier.weight(1f), Alignment.Start)
-                TaskRuleMetric(
+                TaskRuleTile("每日上限", "${task.dailyCap} 个", colors.blue, Modifier.weight(1f))
+                TaskRuleTile(
                     "投递间隔",
                     "${task.intervalMinMs / 1000}–${task.intervalMaxMs / 1000} 秒",
+                    colors.green,
                     Modifier.weight(1.25f),
-                    Alignment.Start,
                 )
-                TaskRuleMetric(
+                TaskRuleTile(
                     "跳过 / 失败",
                     "${task.skipped} / ${task.failed}",
+                    colors.orange,
                     Modifier.weight(1f),
-                    Alignment.End,
                 )
             }
             if (task.lastRunAt > 0) {
-                Text(
-                    "上次运行 · ${Formatters.dateTime(task.lastRunAt)}",
-                    fontSize = 10.sp, color = colors.tertiary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                Row(
+                    Modifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("上次运行", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary)
+                    Spacer(Modifier.width(6.dp))
+                    Text(Formatters.dateTime(task.lastRunAt), fontSize = 10.sp, color = colors.tertiary)
+                }
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -609,23 +611,41 @@ private fun TaskCard(
 }
 
 @Composable
-private fun TaskRuleMetric(
+private fun TaskRuleTile(
     label: String,
     value: String,
+    tint: Color,
     modifier: Modifier = Modifier,
-    alignment: Alignment.Horizontal = Alignment.Start,
 ) {
     val colors = Ios.colors
-    Column(modifier, horizontalAlignment = alignment) {
-        Text(label, fontSize = 10.sp, color = colors.secondary, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier.clip(shape).background(tint.copy(alpha = 0.08f))
+            .border(1.dp, tint.copy(alpha = 0.14f), shape)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.width(3.dp).height(12.dp).clip(RoundedCornerShape(2.dp))
+                    .background(tint),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text,
+                maxLines = 1,
+            )
+        }
         Text(
             value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp, top = 4.dp),
         )
     }
 }

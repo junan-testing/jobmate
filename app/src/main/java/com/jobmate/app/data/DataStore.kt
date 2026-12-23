@@ -26,6 +26,7 @@ import com.jobmate.app.core.LoopMath
 import com.jobmate.app.core.Message
 import com.jobmate.app.core.Platform
 import com.jobmate.app.core.sanitizeJobText
+import com.jobmate.app.core.sanitizeCompanyName
 import com.jobmate.app.core.companyMatchesKeyword
 import com.jobmate.app.core.looksLikeZhaopinMetaInfo
 import com.jobmate.app.core.isDraftPreview
@@ -55,6 +56,7 @@ class DataStore(context: Context) {
     init {
         scope.launch {
             seedDefaults()
+            cleanupInvalidCompanyData()
             reload()
         }
     }
@@ -120,15 +122,18 @@ class DataStore(context: Context) {
         ).use { c ->
             buildList {
                 while (c.moveToNext()) {
-                    add(
-                        KnownCompany(
-                            accountId = c.getLong(0),
-                            platform = Platform.fromId(c.getString(1)),
-                            company = c.getString(2).orEmpty(),
-                            source = c.getString(3).orEmpty(),
-                            createdAt = c.getLong(4),
-                        ),
-                    )
+                    val companyName = sanitizeCompanyName(c.getString(2).orEmpty())
+                    if (companyName.isNotEmpty()) {
+                        add(
+                            KnownCompany(
+                                accountId = c.getLong(0),
+                                platform = Platform.fromId(c.getString(1)),
+                                company = companyName,
+                                source = c.getString(3).orEmpty(),
+                                createdAt = c.getLong(4),
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -446,7 +451,7 @@ class DataStore(context: Context) {
             if (name.isEmpty()) return@withContext false
             // 我方未发送的草稿（如 BOSS 列表里的 [草稿] 开头文案）不写入会话，也不触发已读/待追聊状态
             if (isDraftPreview(body)) return@withContext false
-            val cleanCompany = company.trim()
+            val cleanCompany = sanitizeCompanyName(company)
             val cleanJob = jobTitle.trim()
             val cleanSalary = sanitizeJobText(salary).trim()
             var convId = findConversationId(db, accountId, name, cleanCompany)
@@ -923,7 +928,7 @@ class DataStore(context: Context) {
             db.beginTransaction()
             try {
                 val name = hrName.trim().ifEmpty { job.company.ifEmpty { "招聘者" } }
-                val cleanCompany = job.company
+                val cleanCompany = sanitizeCompanyName(job.company)
                 val cleanTitle = job.title
                 val cleanSalary = sanitizeJobText(job.salary)
                 var convId = findConversationId(db, account.id, name, cleanCompany)
@@ -1339,7 +1344,8 @@ class DataStore(context: Context) {
         companies: Collection<String>,
         source: String = "messages",
     ): Int {
-        val normalized = companies.map { normalizeCompany(it) }.filter { it.isNotEmpty() }.distinct()
+        val normalized = companies.map { normalizeCompany(sanitizeCompanyName(it)) }
+            .filter { it.isNotEmpty() }.distinct()
         if (normalized.isEmpty()) return 0
         return withContext(Dispatchers.IO) {
             val db = helper.writableDatabase
@@ -1367,6 +1373,51 @@ class DataStore(context: Context) {
             }
             inserted
         }
+    }
+
+    /** 清理历史脏数据：薪资范围、聊天预览等被误识别成公司名，仅在已投公司名单和公司字段中移除。 */
+    suspend fun cleanupInvalidCompanyData() {
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            val badKnownIds = ArrayList<Long>()
+            db.rawQuery("SELECT id, company FROM known_companies", null).use { c ->
+                while (c.moveToNext()) {
+                    if (sanitizeCompanyName(c.getString(1).orEmpty()).isEmpty()) badKnownIds.add(c.getLong(0))
+                }
+            }
+            badKnownIds.forEach { id ->
+                db.delete("known_companies", "id=?", arrayOf(id.toString()))
+            }
+            val badConversationIds = ArrayList<Long>()
+            db.rawQuery("SELECT id, company FROM conversations WHERE TRIM(company)<>''", null).use { c ->
+                while (c.moveToNext()) {
+                    if (sanitizeCompanyName(c.getString(1).orEmpty()).isEmpty()) badConversationIds.add(c.getLong(0))
+                }
+            }
+            badConversationIds.forEach { id ->
+                db.update(
+                    "conversations",
+                    ContentValues().apply { put("company", "") },
+                    "id=?",
+                    arrayOf(id.toString()),
+                )
+            }
+            val badApplicationIds = ArrayList<Long>()
+            db.rawQuery("SELECT id, company FROM applications WHERE TRIM(company)<>''", null).use { c ->
+                while (c.moveToNext()) {
+                    if (sanitizeCompanyName(c.getString(1).orEmpty()).isEmpty()) badApplicationIds.add(c.getLong(0))
+                }
+            }
+            badApplicationIds.forEach { id ->
+                db.update(
+                    "applications",
+                    ContentValues().apply { put("company", "") },
+                    "id=?",
+                    arrayOf(id.toString()),
+                )
+            }
+        }
+        reload()
     }
 
     suspend fun hasKnownCompany(accountId: Long, company: String): Boolean = withContext(Dispatchers.IO) {

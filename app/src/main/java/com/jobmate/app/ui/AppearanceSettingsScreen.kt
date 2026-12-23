@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -41,10 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,7 +58,8 @@ import com.jobmate.app.core.AppThemeMode
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.ThemeColorSlot
 import com.jobmate.app.core.ThemePalettes
-import com.jobmate.app.ui.components.HsvColorWheel
+import com.jobmate.app.R
+import com.jobmate.app.ui.components.ColorGradientSlider
 import com.jobmate.app.ui.components.IosCard
 import com.jobmate.app.ui.components.IosDialog
 import com.jobmate.app.ui.components.IosDivider
@@ -224,6 +230,55 @@ private fun IconStyleSample(style: AppIconStyle, icon: ImageVector) {
     }
 }
 
+@Composable
+private fun BubbleStylePreview(alpha: Float, background: Int) {
+    Box(
+        Modifier.size(76.dp).alpha(alpha.coerceIn(0.15f, 1f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(60.dp).clip(CircleShape)
+                .background(Color(background).copy(alpha = 0.30f)),
+        )
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(Color(background))
+                .border(1.5.dp, Color.Black.copy(alpha = 0.12f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.splash_cat),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(48.dp).clip(CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColorSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    gradient: Brush,
+    onValueChange: (Float) -> Unit,
+) {
+    val colors = Ios.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.text, modifier = Modifier.weight(1f))
+            Text(valueText, fontSize = 11.sp, color = colors.secondary)
+        }
+        ColorGradientSlider(
+            value = value,
+            range = range,
+            gradient = gradient,
+            onValueChange = onValueChange,
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
@@ -253,7 +308,7 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
         dialogError = null
     }
 
-    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav(title = "主题与配色", onBack = onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             SectionHeader("明暗", Modifier.padding(start = 16.dp))
@@ -402,13 +457,31 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
             SectionHeader("悬浮窗", Modifier.padding(start = 16.dp))
             IosCard(Modifier.padding(horizontal = 16.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("气泡透明度", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text, modifier = Modifier.weight(1f))
-                        Text("${(bubbleAlpha * 100).toInt()}%", fontSize = 13.sp, color = colors.secondary)
+                    val bubbleBg = data.themeConfig.bubbleBackground
+                        ?: ThemeColorSlot.BUBBLE_BACKGROUND.defaultColor
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        BubbleStylePreview(alpha = bubbleAlpha, background = bubbleBg)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "气泡不透明度",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text("${(bubbleAlpha * 100).toInt()}%", fontSize = 13.sp, color = colors.secondary)
+                            }
+                            Text(
+                                "与悬浮窗收起后的气泡样式一致",
+                                fontSize = 11.sp,
+                                color = colors.secondary,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(6.dp))
                     Slider(
                         value = bubbleAlpha,
                         onValueChange = { bubbleAlpha = it },
@@ -417,12 +490,17 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                         },
                         valueRange = 0.2f..1f,
                     )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("20%", fontSize = 11.sp, color = colors.secondary)
+                        Text("100%", fontSize = 11.sp, color = colors.secondary)
+                    }
+                    Spacer(Modifier.height(4.dp))
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "透明度越低，气泡越透明；保存后立即生效。",
+                            "不透明度越高，气泡越清晰；100% 为完全不透明。",
                             fontSize = 12.sp, color = colors.secondary,
                             modifier = Modifier.weight(1f),
                         )
@@ -472,43 +550,83 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(slot.description, fontSize = 13.sp, color = colors.secondary, lineHeight = 19.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(42.dp).clip(CircleShape).background(Color(previewArgB))
-                            .border(1.dp, colors.separator, CircleShape),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(themeColorHex(previewArgB), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text)
-                }
-                HsvColorWheel(
-                    color = previewArgB,
-                    onColorChange = {
-                        previewArgB = it
-                        hexInput = themeColorHex(it)
-                        dialogError = null
-                    },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
                 val hsv = remember(previewArgB) {
                     FloatArray(3).also { android.graphics.Color.colorToHSV(previewArgB, it) }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("亮度", fontSize = 13.sp, color = colors.secondary)
-                    Slider(
-                        value = hsv[2].coerceIn(0.18f, 1f),
-                        onValueChange = { value ->
-                            val adjusted = android.graphics.Color.HSVToColor(
-                                floatArrayOf(hsv[0], hsv[1], value.coerceIn(0.18f, 1f), 1f),
-                            )
-                            previewArgB = adjusted
-                            hexInput = themeColorHex(adjusted)
-                            dialogError = null
-                        },
-                        valueRange = 0.18f..1f,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                val hue = hsv[0]
+                val saturation = hsv[1]
+                val brightness = hsv[2].coerceIn(0.18f, 1f)
+                fun updateHsv(h: Float, s: Float, v: Float) {
+                    val argb = android.graphics.Color.HSVToColor(
+                        floatArrayOf(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), v.coerceIn(0.18f, 1f), 1f),
+                    )
+                    previewArgB = argb
+                    hexInput = themeColorHex(argb)
+                    dialogError = null
+                }
+                val previewColor = Color(previewArgB)
+                val luminance = previewColor.red * 0.299f + previewColor.green * 0.587f + previewColor.blue * 0.114f
+                val onPreview = if (luminance > 0.58f) Color(0xFF111827) else Color.White
+                Box(
+                    Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(14.dp))
+                        .background(previewColor)
+                        .border(1.dp, colors.separator, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                ) {
+                    Column(Modifier.align(Alignment.BottomStart)) {
+                        Text("当前颜色", fontSize = 10.sp, color = onPreview.copy(alpha = 0.72f))
+                        Text(
+                            themeColorHex(previewArgB),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = onPreview,
+                        )
+                    }
+                }
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.fill)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ColorSliderRow(
+                        label = "色相",
+                        valueText = "${hue.toInt()}°",
+                        value = hue,
+                        range = 0f..360f,
+                        gradient = Brush.horizontalGradient(
+                            listOf(
+                                Color(0xFFEF4444), Color(0xFFF59E0B), Color(0xFF22C55E),
+                                Color(0xFF06B6D4), Color(0xFF3B82F6), Color(0xFF8B5CF6),
+                                Color(0xFFEF4444),
+                            ),
+                        ),
+                        onValueChange = { updateHsv(it, saturation, brightness) },
+                    )
+                    ColorSliderRow(
+                        label = "饱和度",
+                        valueText = "${(saturation * 100).toInt()}%",
+                        value = saturation,
+                        range = 0f..1f,
+                        gradient = Brush.horizontalGradient(
+                            listOf(Color.White, Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, brightness, 1f)))),
+                        ),
+                        onValueChange = { updateHsv(hue, it, brightness) },
+                    )
+                    ColorSliderRow(
+                        label = "亮度",
+                        valueText = "${(brightness * 100).toInt()}%",
+                        value = brightness,
+                        range = 0.18f..1f,
+                        gradient = Brush.horizontalGradient(
+                            listOf(
+                                Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, 0.18f, 1f))),
+                                Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, 1f, 1f))),
+                            ),
+                        ),
+                        onValueChange = { updateHsv(hue, saturation, it) },
                     )
                 }
-                Text("预设颜色", fontSize = 13.sp, color = colors.secondary)
+                Text("预设颜色", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.secondary)
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

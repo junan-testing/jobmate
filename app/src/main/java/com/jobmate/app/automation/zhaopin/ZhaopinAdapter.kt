@@ -29,6 +29,7 @@ import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
 import com.jobmate.app.core.JobListParser
 import com.jobmate.app.core.sanitizeJobText
+import com.jobmate.app.core.sanitizeCompanyName
 import com.jobmate.app.core.Platform
 
 /**
@@ -487,7 +488,7 @@ class ZhaopinAdapter : PlatformAdapter {
                         .orEmpty()
                     ScannedConversation(
                         hrName = hr,
-                        company = subCompany,
+                        company = sanitizeCompanyName(subCompany),
                         jobTitle = subJob,
                         preview = preview,
                         unread = unread,

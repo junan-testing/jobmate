@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -124,7 +125,7 @@ fun TaskEditScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().imePadding().navigationBarsPadding()) {
         SubNav(
             title = if (existing == null) "新建海投任务" else "编辑海投任务",
             onBack = onBack,

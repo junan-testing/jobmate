@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,11 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,20 +85,6 @@ private data class FlowStep(
     val component: AutomationComponentDef? = null,
     val info: String = "",
 )
-
-private fun flowIcon(flow: String): ImageVector = when (flow) {
-    "同步流程" -> Icons.Filled.Refresh
-    "海投流程" -> Icons.Filled.Send
-    "追聊流程" -> Icons.Filled.Email
-    else -> Icons.Filled.Person
-}
-
-private fun flowBadge(flow: String): String = when (flow) {
-    "同步流程" -> "全量同步"
-    "海投流程" -> "逐屏循环"
-    "追聊流程" -> "逐条处理"
-    else -> "账号检测"
-}
 
 /** 按当前任务实际执行顺序组织步骤：可定位组件 + 固定系统步骤。 */
 private fun buildFlowSteps(
@@ -222,7 +204,7 @@ private fun FlowStepItem(
     val colors = Ios.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Box(
-            Modifier.size(24.dp).clip(CircleShape)
+            Modifier.size(22.dp).clip(CircleShape)
                 .background(if (step.component != null) tint.copy(alpha = 0.14f) else colors.fill)
                 .border(
                     1.dp,
@@ -233,12 +215,12 @@ private fun FlowStepItem(
         ) {
             Text(
                 "${index + 1}",
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (step.component != null) tint else colors.secondary,
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(7.dp))
         if (step.component == null) {
             Text(
                 step.info,
@@ -258,7 +240,7 @@ private fun FlowStepItem(
                         shape,
                     )
                     .clickable(enabled = onClick != null) { onClick?.invoke() }
-                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                    .padding(horizontal = 9.dp, vertical = 9.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -270,12 +252,11 @@ private fun FlowStepItem(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.Filled.Edit,
-                        contentDescription = "编辑",
-                        tint = tint,
-                        modifier = Modifier.size(14.dp),
+                    Text(
+                        "编辑",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = tint,
                     )
                 }
                 if (step.info.isNotBlank()) {
@@ -406,45 +387,24 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
 
     BackHandler { handleBack() }
 
-    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav(title = "自动化组件", onBack = { handleBack() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(8.dp))
             IosCard(Modifier.padding(horizontal = 16.dp)) {
-                Row(
-                    Modifier.fillMaxWidth()
+                Text(
+                    "本页面按招聘平台的真实执行顺序展示自动化流程。点击任一可编辑步骤，可调整组件名称、定位方式与定位内容；修改会先暂存，点击底部「保存修改」后生效。第 1 轮包含关键词搜索与筛选，第 2 轮起直接处理新的职位。",
+                    fontSize = 13.sp,
+                    color = colors.text,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.fillMaxWidth()
                         .background(
                             Brush.horizontalGradient(
-                                listOf(tint.copy(alpha = 0.16f), colors.card, colors.blue.copy(alpha = 0.05f)),
+                                listOf(tint.copy(alpha = 0.10f), colors.card),
                             ),
                         )
-                        .padding(horizontal = 16.dp, vertical = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
-                            .background(tint.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.Build,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(23.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("自动化组件", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
-                        Text(
-                            "按真实执行顺序查看流程，点击步骤调整定位",
-                            fontSize = 12.sp,
-                            color = colors.secondary,
-                            lineHeight = 17.sp,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
-                    }
-                }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                )
             }
             Spacer(Modifier.height(10.dp))
             IosCard(Modifier.padding(horizontal = 16.dp)) {
@@ -507,18 +467,10 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                                .background(tint.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                flowIcon(flowName),
-                                contentDescription = null,
-                                tint = tint,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
+                            Modifier.width(3.dp).height(18.dp)
+                                .clip(RoundedCornerShape(2.dp)).background(tint),
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(flowName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
                             Text(
@@ -529,17 +481,6 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                                 },
                                 fontSize = 11.sp,
                                 color = colors.secondary,
-                            )
-                        }
-                        Box(
-                            Modifier.clip(RoundedCornerShape(999.dp)).background(tint.copy(alpha = 0.1f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                flowBadge(flowName),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = tint,
                             )
                         }
                     }
@@ -555,26 +496,36 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                     IosDivider(inset = 14.dp)
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         flowRounds.forEachIndexed { roundIndex, steps ->
+                            val roundShape = RoundedCornerShape(13.dp)
+                            val roundModifier = if (flowRounds.size > 1) {
+                                Modifier.weight(1f).clip(roundShape)
+                                    .background(colors.fill.copy(alpha = 0.55f))
+                                    .border(1.dp, colors.separator.copy(alpha = 0.65f), roundShape)
+                                    .padding(8.dp)
+                            } else {
+                                Modifier.weight(1f)
+                            }
                             Column(
-                                Modifier.weight(1f),
+                                roundModifier,
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 if (flowRounds.size > 1) {
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(10.dp))
-                                            .background(tint.copy(alpha = 0.12f))
-                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
                                             if (roundIndex == 0) "第 1 轮" else "第 2 轮起",
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = tint,
                                         )
+                                        Spacer(Modifier.weight(1f))
+                                        Text("${steps.size} 步", fontSize = 10.sp, color = colors.secondary)
                                     }
                                     Spacer(Modifier.height(8.dp))
                                 }
@@ -613,7 +564,7 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                 }
             }
             Text(
-                "点击带编辑图标的步骤即可修改；修改会暂存，底部统一保存。",
+                "点击可编辑步骤即可修改；修改会暂存，底部统一保存。",
                 fontSize = 12.sp,
                 color = colors.secondary,
                 lineHeight = 18.sp,
@@ -664,19 +615,13 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-                            .background(defTint.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.Build,
-                            contentDescription = null,
-                            tint = defTint,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
+                    Icon(
+                        Icons.Filled.Build,
+                        contentDescription = null,
+                        tint = defTint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             def.flow,
