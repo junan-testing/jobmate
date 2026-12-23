@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.Icon
@@ -93,6 +94,7 @@ fun TasksScreen(
     val colors = Ios.colors
     var pendingDelete by remember { mutableStateOf<Task?>(null) }
     var pendingSwitch by remember { mutableStateOf<Task?>(null) }
+    var pendingReset by remember { mutableStateOf<Task?>(null) }
     val platformTasks = data.tasks.filter { task ->
         when (platformFilter) {
             1 -> data.account(task.accountId)?.platform == Platform.BOSS
@@ -202,6 +204,13 @@ fun TasksScreen(
                             onPause = {
                                 app.engine.pauseTask(task.id)
                                 context.toast("正在暂停…")
+                            },
+                            onReset = {
+                                if (engine.running) {
+                                    context.toast("任务运行中，请先暂停后再重置进度")
+                                } else {
+                                    pendingReset = task
+                                }
                             },
                             onEdit = { onEditTask(task.id) },
                             onDelete = { pendingDelete = task },
@@ -319,6 +328,27 @@ fun TasksScreen(
             Text("删除「${task.name}」后，已产生的投递记录与会话仍会保留。", fontSize = 14.sp, color = colors.secondary, lineHeight = 20.sp)
         }
     }
+
+    pendingReset?.let { task ->
+        IosDialog(
+            title = "重置任务进度",
+            onDismiss = { pendingReset = null },
+            onConfirm = {
+                pendingReset = null
+                scope.launch {
+                    app.store.resetTaskProgress(task.id)
+                    context.toast("任务进度已重置为 0")
+                }
+            },
+            confirmText = "重置",
+            destructive = true,
+        ) {
+            Text(
+                "将任务「${task.name}」的已投递、跳过、失败计数清零，状态恢复为未开始。历史投递记录、会话和已投递公司名单不会被删除。",
+                fontSize = 14.sp, color = colors.secondary, lineHeight = 20.sp,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -334,6 +364,7 @@ private fun TaskCard(
     engineBusy: Boolean,
     onStart: () -> Unit,
     onPause: () -> Unit,
+    onReset: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -399,33 +430,33 @@ private fun TaskCard(
             val keywordList = LoopMath.parseLines(task.keywords)
             val filterChips = taskFilterChips(filterProfile)
             if (keywordList.isNotEmpty() || filterChips.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(7.dp))
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.fill)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (keywordList.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(
                                 "关键词",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.secondary,
                             )
                             FlowRow(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 keywordList.take(4).forEach { kw ->
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(10.dp))
-                                            .background(colors.accentFill.copy(alpha = 0.10f))
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        Modifier.clip(RoundedCornerShape(8.dp))
+                                            .background(colors.accentFill.copy(alpha = 0.09f))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
                                         Text(
-                                            kw, fontSize = 13.sp, color = colors.accentText,
+                                            kw, fontSize = 12.sp, color = colors.accentText,
                                             fontWeight = FontWeight.Medium, maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -433,10 +464,10 @@ private fun TaskCard(
                                 }
                                 if (keywordList.size > 4) {
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
-                                        Text("+${keywordList.size - 4}", fontSize = 13.sp, color = colors.secondary)
+                                        Text("+${keywordList.size - 4}", fontSize = 12.sp, color = colors.secondary)
                                     }
                                 }
                             }
@@ -445,43 +476,43 @@ private fun TaskCard(
                             Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
                             "筛选条件",
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.secondary,
                         )
                         FlowRow(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             if (filterChips.isEmpty()) {
                                 Box(
-                                    Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
-                                    Text("不限条件", fontSize = 13.sp, color = colors.secondary)
+                                    Text("不限条件", fontSize = 12.sp, color = colors.secondary)
                                 }
                             } else {
                                 filterChips.take(6).forEach { chip ->
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
                                         Text(
-                                            chip, fontSize = 13.sp, color = colors.text,
+                                            chip, fontSize = 12.sp, color = colors.text,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
                                 if (filterChips.size > 6) {
                                     Box(
-                                        Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        Modifier.clip(RoundedCornerShape(8.dp)).background(colors.card)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
-                                        Text("+${filterChips.size - 6}", fontSize = 13.sp, color = colors.secondary)
+                                        Text("+${filterChips.size - 6}", fontSize = 12.sp, color = colors.secondary)
                                     }
                                 }
                             }
@@ -501,25 +532,18 @@ private fun TaskCard(
                     fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.text,
                 )
             }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill),
             ) {
-                Text(
-                    listOf(
-                        "每日 ${task.dailyCap}",
-                        "间隔 ${task.intervalMinMs / 1000}–${task.intervalMaxMs / 1000} 秒",
-                        "跳过/失败 ${task.skipped}/${task.failed}",
-                    ).joinToString(" · "),
-                    fontSize = 11.sp, color = colors.secondary, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
+                TaskRuleRow("每日上限", "${task.dailyCap} 个")
+                TaskRuleDivider()
+                TaskRuleRow("投递间隔", "${task.intervalMinMs / 1000}–${task.intervalMaxMs / 1000} 秒")
+                TaskRuleDivider()
+                TaskRuleRow("跳过 / 失败", "${task.skipped} / ${task.failed}")
                 if (task.lastRunAt > 0) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "上次 ${Formatters.dateTime(task.lastRunAt)}",
-                        fontSize = 11.sp, color = colors.secondary, maxLines = 1,
-                    )
+                    TaskRuleDivider()
+                    TaskRuleRow("上次运行", Formatters.dateTime(task.lastRunAt))
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -537,6 +561,14 @@ private fun TaskCard(
                 }
                 IosButton("编辑", onEdit, Modifier.weight(1f), style = IosButtonStyle.Secondary, height = 36.dp)
                 IosIconButton(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = "重置任务进度",
+                    onClick = onReset,
+                    tint = colors.blue,
+                    enabled = !running,
+                    size = 36.dp,
+                )
+                IosIconButton(
                     icon = Icons.Filled.Delete,
                     contentDescription = "删除任务",
                     onClick = onDelete,
@@ -546,6 +578,33 @@ private fun TaskCard(
             }
         }
     }
+}
+
+@Composable
+private fun TaskRuleRow(label: String, value: String) {
+    val colors = Ios.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 12.sp, color = colors.secondary, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TaskRuleDivider() {
+    Box(
+        Modifier.fillMaxWidth().padding(start = 12.dp).height(0.5.dp)
+            .background(Ios.colors.separator),
+    )
 }
 
 @Composable

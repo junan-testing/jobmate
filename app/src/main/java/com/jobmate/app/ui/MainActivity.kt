@@ -335,6 +335,7 @@ fun AppRoot() {
                             onOpenChangelog = { navigate("changelog") },
                             onOpenVariables = { navigate("variables") },
                             onOpenBlacklist = { navigate("blacklist") },
+                            onOpenAppliedCompanies = { navigate("appliedCompanies") },
                         )
                     }
                     "chat" -> ChatScreen(routeId, data, onBack = { backToTabs() })
@@ -349,6 +350,7 @@ fun AppRoot() {
                     "changelog" -> ChangelogScreen(onBack = { backToTabs() })
                     "variables" -> VariableManageScreen(data, onBack = { backToTabs() })
                     "blacklist" -> CompanyBlacklistScreen(data, onBack = { backToTabs() })
+                    "appliedCompanies" -> AppliedCompaniesScreen(data, onBack = { backToTabs() })
                 }
         }
         if (route == "tabs" && data.onboardingDone) {

@@ -60,6 +60,7 @@ fun MeScreen(
     onOpenChangelog: () -> Unit,
     onOpenVariables: () -> Unit,
     onOpenBlacklist: () -> Unit,
+    onOpenAppliedCompanies: () -> Unit,
 ) {
     val app = rememberApp()
     val scope = rememberCoroutineScope()
@@ -196,6 +197,14 @@ fun MeScreen(
                     subtitle = "命中公司不再自动投递（共 ${data.companyBlacklist.size} 家）",
                     showChevron = true,
                     onClick = onOpenBlacklist,
+                )
+                IosDivider(inset = 50.dp)
+                IosRow(
+                    icon = Icons.Filled.List,
+                    title = "已投递公司名单",
+                    subtitle = "共 ${data.knownCompanies.size} 家公司，后续不再自动投递",
+                    showChevron = true,
+                    onClick = onOpenAppliedCompanies,
                 )
                 IosDivider(inset = 50.dp)
                 IosRow(

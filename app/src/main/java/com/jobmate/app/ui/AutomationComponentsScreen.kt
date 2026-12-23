@@ -113,6 +113,12 @@ private fun buildFlowSteps(
                 i("校验发送结果并返回职位列表"),
                 i("本屏剩余职位处理完后再上滑下一屏"),
             )
+            "追聊流程" -> listOf(
+                i("启动 BOSS直聘并进入消息页"), c("boss.tab_msgs"), i("等待消息页加载"),
+                c("boss.all_category"), i("固定在「全部」分类中，从列表顶部逐条向下查找目标联系人（不切换其他分类）"),
+                i("点击目标会话进入聊天"), c("boss.chat_input"), i("输入追聊话术"), c("boss.send"),
+                i("校验发送结果，返回列表继续处理下一条会话"),
+            )
             "账号流程" -> listOf(
                 i("启动 BOSS直聘并回到主标签页"), c("boss.tab_me"), c("boss.settings"),
                 c("boss.switch_account"), i("选择目标账号并校验昵称"),
@@ -135,6 +141,12 @@ private fun buildFlowSteps(
                 c("zhaopin.chat_entry"), c("zhaopin.chat_input"), i("输入打招呼内容"), c("zhaopin.send"),
                 i("返回职位列表"), i("本屏剩余职位处理完后再上滑下一屏"),
             )
+            "追聊流程" -> listOf(
+                i("启动智联招聘并进入消息页"), c("zhaopin.tab_msgs"), i("等待消息页加载"),
+                c("zhaopin.all_category"), i("固定在「全部」分类中，从列表顶部逐条向下查找目标联系人（不切换其他分类）"),
+                i("点击目标会话进入聊天"), c("zhaopin.chat_input"), i("输入追聊话术"), c("zhaopin.send"),
+                i("校验发送结果，返回列表继续处理下一条会话"),
+            )
             "账号流程" -> listOf(
                 i("启动智联招聘并回到主标签页"), c("zhaopin.tab_me"), c("zhaopin.settings"),
                 c("zhaopin.switch_account"), i("选择目标账号并校验昵称"),
@@ -153,6 +165,8 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
     val colors = Ios.colors
     var platformIndex by rememberSaveable { mutableStateOf(0) }
     var selectedKey by remember { mutableStateOf<String?>(null) }
+    var selectedDef by remember { mutableStateOf<AutomationComponentDef?>(null) }
+    var showEditDialog by remember { mutableStateOf(false) }
     var draftLabel by remember { mutableStateOf("") }
     var draftType by remember { mutableStateOf(SelectorType.TEXT) }
     var draftValue by remember { mutableStateOf("") }
@@ -161,7 +175,6 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
 
     val platform = Platform.entries[platformIndex]
     val defs = AutomationComponents.definitions.filter { it.platform == platform }
-    val selectedDef = defs.firstOrNull { it.key == selectedKey }
 
     fun pendingId(def: AutomationComponentDef): String = def.platform.id + "|" + def.key
 
@@ -196,11 +209,13 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
     }
 
     fun selectComponent(def: AutomationComponentDef) {
+        selectedDef = def
         selectedKey = def.key
         val current = effectiveOf(def)
         draftLabel = current.label
         draftType = current.type
         draftValue = current.value
+        showEditDialog = true
     }
 
     fun savePending(onDone: () -> Unit = {}) {
@@ -258,6 +273,7 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                                 .clickable {
                                     platformIndex = index
                                     selectedKey = null
+                                    selectedDef = null
                                 }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -278,10 +294,10 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
 
             val tint = componentPlatformTint(platform)
-            val flows = defs.groupBy { it.flow }
-            flows.forEach { (flowName, flowDefs) ->
+            val flowNames = listOf("同步流程", "海投流程", "追聊流程", "账号流程")
+            flowNames.forEach { flowName ->
                 val rounds = if (flowName == "海投流程") 2 else 1
-                val flowSteps = buildFlowSteps(platform, flowName, flowDefs)
+                val flowSteps = buildFlowSteps(platform, flowName, defs)
                 IosCard(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp),
@@ -329,17 +345,21 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                                     flowSteps.forEachIndexed { index, step ->
                                         val def = step.component
                                         if (def == null) {
-                                            Box(
-                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                                    .background(colors.card.copy(alpha = 0.65f))
-                                                    .border(0.5.dp, colors.separator, RoundedCornerShape(12.dp))
-                                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.Top,
                                             ) {
+                                                Box(
+                                                    Modifier.padding(top = 5.dp).size(4.dp).clip(CircleShape)
+                                                        .background(tint.copy(alpha = 0.55f)),
+                                                )
+                                                Spacer(Modifier.width(6.dp))
                                                 Text(
-                                                    "· ${step.info}",
+                                                    step.info,
                                                     fontSize = 11.sp,
                                                     color = colors.secondary,
                                                     lineHeight = 15.sp,
+                                                    modifier = Modifier.weight(1f),
                                                 )
                                             }
                                         } else {
@@ -348,21 +368,33 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                                             val shape = RoundedCornerShape(12.dp)
                                             Column(
                                                 Modifier.fillMaxWidth().clip(shape)
-                                                    .background(if (selected) tint.copy(alpha = 0.10f) else colors.fill)
-                                                    .then(
-                                                        if (selected) Modifier.border(1.5.dp, tint, shape) else Modifier,
+                                                    .background(colors.card)
+                                                    .border(
+                                                        if (selected) 1.5.dp else 1.dp,
+                                                        if (selected) tint else colors.separator,
+                                                        shape,
                                                     )
                                                     .clickable { selectComponent(def) }
                                                     .padding(horizontal = 8.dp, vertical = 8.dp),
                                             ) {
-                                                Text(
-                                                    "${index + 1}. ${eff.label}",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = colors.text,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        "${index + 1}. ${eff.label}",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = colors.text,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(
+                                                        "编辑",
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = tint,
+                                                    )
+                                                }
                                                 Text(
                                                     "${eff.type.label}：${eff.value}",
                                                     fontSize = 10.sp,
@@ -389,82 +421,11 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
             }
 
-            if (selectedDef != null) {
-                SectionHeader("编辑：${effectiveOf(selectedDef).label}", Modifier.padding(start = 16.dp))
-                IosCard(Modifier.padding(horizontal = 16.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(selectedDef.description, fontSize = 13.sp, color = colors.secondary, lineHeight = 19.sp)
-                        IosField(
-                            value = draftLabel,
-                            onValueChange = {
-                                draftLabel = it
-                                syncPending(selectedDef, it, draftType, draftValue)
-                            },
-                            placeholder = "例如：立即沟通按钮",
-                            label = "组件名称",
-                            required = true,
-                        )
-                        Text("定位方式", fontSize = 13.sp, color = colors.secondary)
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SelectorType.entries.forEach { type ->
-                                val selected = type == draftType
-                                Box(
-                                    Modifier.clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) colors.accentFill else colors.fill)
-                                        .clickable {
-                                            draftType = type
-                                            syncPending(selectedDef, draftLabel, type, draftValue)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
-                                    Text(
-                                        type.label,
-                                        fontSize = 14.sp,
-                                        color = if (selected) Color.White else colors.text,
-                                    )
-                                }
-                            }
-                        }
-                        IosField(
-                            value = draftValue,
-                            onValueChange = {
-                                draftValue = it
-                                syncPending(selectedDef, draftLabel, draftType, it)
-                            },
-                            placeholder = "输入定位内容",
-                            label = "定位内容",
-                            required = true,
-                            hint = "默认：${selectedDef.defaultType.label} · ${selectedDef.defaultValue}",
-                        )
-                        if (effectiveOf(selectedDef).hasOverride) {
-                            Text(
-                                "恢复默认",
-                                fontSize = 13.sp, color = colors.red, fontWeight = FontWeight.Medium,
-                                modifier = Modifier.clickable {
-                                    scope.launch {
-                                        app.store.resetAutomationComponent(selectedDef.platform, selectedDef.key)
-                                        pending.remove(pendingId(selectedDef))
-                                        draftLabel = selectedDef.label
-                                        draftType = selectedDef.defaultType
-                                        draftValue = selectedDef.defaultValue
-                                        context.toast("已恢复默认组件定位")
-                                    }
-                                }.padding(vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-            } else {
-                Text(
-                    "点击上方思维导图中的任意步骤即可编辑定位；修改尚未保存时底部会出现保存按钮。",
-                    fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
+            Text(
+                "点击上方思维导图中的任意可编辑步骤即可打开编辑弹窗；修改尚未保存时底部会出现保存按钮。",
+                fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
             Spacer(Modifier.height(24.dp))
         }
 
@@ -485,6 +446,82 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                     modifier = Modifier.width(130.dp),
                     height = 44.dp,
                 )
+            }
+        }
+    }
+
+    if (showEditDialog && selectedDef != null) {
+        val def = selectedDef!!
+        IosDialog(
+            title = "编辑组件",
+            onDismiss = { showEditDialog = false },
+            onConfirm = {
+                if (draftLabel.trim().isEmpty() || draftValue.trim().isEmpty()) {
+                    context.toast("请填写组件名称和定位内容")
+                } else {
+                    syncPending(def, draftLabel, draftType, draftValue)
+                    showEditDialog = false
+                    context.toast("已加入待保存修改")
+                }
+            },
+            confirmText = "确定",
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(def.description, fontSize = 13.sp, color = colors.secondary, lineHeight = 19.sp)
+                IosField(
+                    value = draftLabel,
+                    onValueChange = { draftLabel = it },
+                    placeholder = "例如：立即沟通按钮",
+                    label = "组件名称",
+                    required = true,
+                )
+                Text("定位方式", fontSize = 13.sp, color = colors.secondary)
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SelectorType.entries.forEach { type ->
+                        val selected = type == draftType
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.accentFill else colors.fill)
+                                .clickable { draftType = type }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                type.label,
+                                fontSize = 14.sp,
+                                color = if (selected) Color.White else colors.text,
+                            )
+                        }
+                    }
+                }
+                IosField(
+                    value = draftValue,
+                    onValueChange = { draftValue = it },
+                    placeholder = "输入定位内容",
+                    label = "定位内容",
+                    required = true,
+                    hint = "默认：${def.defaultType.label} · ${def.defaultValue}",
+                )
+                if (effectiveOf(def).hasOverride) {
+                    Text(
+                        "恢复默认",
+                        fontSize = 13.sp, color = colors.red, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable {
+                            scope.launch {
+                                app.store.resetAutomationComponent(def.platform, def.key)
+                                pending.remove(pendingId(def))
+                                draftLabel = def.label
+                                draftType = def.defaultType
+                                draftValue = def.defaultValue
+                                showEditDialog = false
+                                context.toast("已恢复默认组件定位")
+                            }
+                        }.padding(vertical = 6.dp),
+                    )
+                }
             }
         }
     }

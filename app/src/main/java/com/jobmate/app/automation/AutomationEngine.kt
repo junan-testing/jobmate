@@ -155,6 +155,7 @@ class AutomationEngine(
             val filterProfile: FilterProfile? = if (task.filterProfileId > 0) data.filterProfile(task.filterProfileId) else null
             var done = 0
             val blacklistNotified = HashSet<String>()
+            val knownNotified = HashSet<String>()
 
             suspend fun recoverAndReopen(keyword: String): Boolean {
                 val restored = runCatching { adapter.recoverToJobList(driver) }.getOrDefault(false)
@@ -254,10 +255,22 @@ class AutomationEngine(
                             continue
                         }
                         if (store.hasApplication(account.id, job.key)) continue
-                        // 历史已投递过的公司不再重复投递（含本轮刚投递的公司）
-                        if (job.company.isNotBlank() &&
-                            (store.hasAppliedCompany(account.id, job.company) || store.hasKnownCompany(account.id, job.company))
-                        ) continue
+                        // 已投递/消息记录中的公司不再重复投递（名单可在“已投递公司名单”中删除或清空）
+                        if (job.company.isNotBlank() && store.hasKnownCompany(account.id, job.company)) {
+                            store.updateTaskProgress(taskId, addSkipped = 1)
+                            val companyName = sanitizeJobText(job.company)
+                            if (knownNotified.add(companyName)) {
+                                val msg = "已跳过已投递公司：$companyName"
+                                store.log("INFO", "$msg（${sanitizeJobText(job.title)}）", account.id)
+                                _state.update { it.copy(step = msg) }
+                                runCatching {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            continue
+                        }
                         if (!JobFilter.accept(job, task)) {
                             store.updateTaskProgress(taskId, addSkipped = 1)
                             continue

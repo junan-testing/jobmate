@@ -18,6 +18,7 @@ import com.jobmate.app.core.FollowUpPolicy
 import com.jobmate.app.core.FollowUpRule
 import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
+import com.jobmate.app.core.KnownCompany
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.LogEntry
 import com.jobmate.app.core.LoginState
@@ -113,6 +114,24 @@ class DataStore(context: Context) {
         }
         val companyBlacklist = getSetting(db, KEY_COMPANY_BLACKLIST, "")
             .split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val knownCompanies = db.rawQuery(
+            "SELECT account_id, platform, company, source, created_at FROM known_companies ORDER BY created_at DESC",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        KnownCompany(
+                            accountId = c.getLong(0),
+                            platform = Platform.fromId(c.getString(1)),
+                            company = c.getString(2).orEmpty(),
+                            source = c.getString(3).orEmpty(),
+                            createdAt = c.getLong(4),
+                        ),
+                    )
+                }
+            }
+        }
         val automationComponents = db.rawQuery(
             "SELECT * FROM automation_components ORDER BY platform, key", null,
         ).use { c -> buildList { while (c.moveToNext()) add(readAutomationComponent(c)) } }
@@ -148,6 +167,7 @@ class DataStore(context: Context) {
             initSyncDone = initSyncDone,
             customVars = customVars,
             companyBlacklist = companyBlacklist,
+            knownCompanies = knownCompanies,
             automationComponents = automationComponents,
             themeConfig = themeConfig,
         )
@@ -937,6 +957,22 @@ class DataStore(context: Context) {
                     },
                     SQLiteDatabase.CONFLICT_IGNORE,
                 )
+                if (cleanCompany.isNotBlank()) {
+                    val normalizedCompany = normalizeCompany(cleanCompany)
+                    if (normalizedCompany.isNotEmpty()) {
+                        db.insertWithOnConflict(
+                            "known_companies", null,
+                            ContentValues().apply {
+                                put("account_id", account.id)
+                                put("platform", account.platform.id)
+                                put("company", normalizedCompany)
+                                put("source", "applied")
+                                put("created_at", ts)
+                            },
+                            SQLiteDatabase.CONFLICT_IGNORE,
+                        )
+                    }
+                }
                 db.setTransactionSuccessful()
                 convId
             } finally {
@@ -1080,6 +1116,28 @@ class DataStore(context: Context) {
                 "tasks", ContentValues().apply { put("status", status.name) },
                 "id=?", arrayOf(id.toString()),
             )
+        }
+        reload()
+    }
+
+    /** 重置任务进度为 0（不删除投递记录、会话与已投递公司名单）。 */
+    suspend fun resetTaskProgress(id: Long) {
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            db.update(
+                "tasks",
+                ContentValues().apply {
+                    put("executed", 0)
+                    put("skipped", 0)
+                    put("failed", 0)
+                    put("last_run_at", 0)
+                    put("status", TaskStatus.IDLE.name)
+                },
+                "id=?",
+                arrayOf(id.toString()),
+            )
+            // 同步清零多账号各自保存的进度，避免切换账号后旧进度恢复
+            db.delete("task_account_progress", "task_id=?", arrayOf(id.toString()))
         }
         reload()
     }
@@ -1297,6 +1355,37 @@ class DataStore(context: Context) {
             arrayOf(accountId.toString()),
         ).use { c -> while (c.moveToNext()) rows.add(c.getString(0)) }
         rows.any { companyEquals(it, company) }
+    }
+
+    /** 一键清空已投递公司名单（不删除投递记录和消息）。 */
+    suspend fun clearKnownCompanies(): Int {
+        val deleted = withContext(Dispatchers.IO) {
+            helper.writableDatabase.delete("known_companies", null, null)
+        }
+        reload()
+        return deleted
+    }
+
+    /** 从已投递公司名单中删除单个公司（不删除历史投递记录与消息）；匹配同一账号下的规范化公司名。 */
+    suspend fun deleteKnownCompany(accountId: Long, company: String) {
+        val target = company.trim()
+        if (target.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            val rows = ArrayList<String>()
+            db.rawQuery(
+                "SELECT company FROM known_companies WHERE account_id=?",
+                arrayOf(accountId.toString()),
+            ).use { c -> while (c.moveToNext()) rows.add(c.getString(0)) }
+            rows.filter { companyEquals(it, target) }.forEach { stored ->
+                db.delete(
+                    "known_companies",
+                    "account_id=? AND company=?",
+                    arrayOf(accountId.toString(), stored),
+                )
+            }
+        }
+        reload()
     }
 
     suspend fun setCustomVar(name: String, value: String) {

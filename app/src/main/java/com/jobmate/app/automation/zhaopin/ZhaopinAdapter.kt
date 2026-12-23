@@ -572,6 +572,28 @@ class ZhaopinAdapter : PlatformAdapter {
         driver.sleep(1100)
         if (!driver.waitAndClick(Sel.tabMsgs, 9000)) return false
         driver.sleep(800)
+        // 追聊/发消息固定只在消息页「全部」分类下查找会话，不切换其他分类
+        var allSelected = false
+        val allCategory = automationSelectorList(
+            Platform.ZHAOPIN, "zhaopin.all_category",
+            UiSelector(text = "全部"),
+            UiSelector(textStartsWith = "全部"),
+        )
+        for (attempt in 0 until 4) {
+            val candidate = driver.findElements(allCategory.first(), 20) +
+                driver.findElements(allCategory.last(), 20)
+            val pick = candidate.distinctBy { it.left to it.top }.filter { el ->
+                el.centerY < driver.screenHeight() * 45 / 100 && !el.text.contains("平台")
+            }.minWithOrNull(compareBy({ it.centerY }, { it.centerX }))
+            if (pick != null) {
+                driver.clickElement(pick)
+                driver.sleep(600)
+                allSelected = true
+                break
+            }
+            driver.sleep(350)
+        }
+        if (!allSelected) return false
         suspend fun findConv(): UiElement? =
             driver.findElements(UiSelector(text = conv.hrName), 3).firstOrNull()
                 ?: driver.findElements(UiSelector(textContains = conv.hrName), 3).firstOrNull()

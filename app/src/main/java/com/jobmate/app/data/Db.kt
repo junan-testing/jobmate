@@ -4,7 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 9) {
+class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 10) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -291,6 +291,22 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
         }
         if (oldVersion < 5) createKnownCompanies(db)
         if (oldVersion < 6) createTaskAccountProgress(db)
+        if (oldVersion < 10) backfillKnownCompanies(db)
+    }
+
+    /** 把历史投递记录中的公司补进“已投递公司名单”，便于统一查看与清空。 */
+    private fun backfillKnownCompanies(db: SQLiteDatabase) {
+        runCatching {
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO known_companies(account_id, platform, company, source, created_at)
+                SELECT account_id, platform, LOWER(TRIM(company)), 'applied', MAX(applied_at)
+                FROM applications
+                WHERE TRIM(company) <> ''
+                GROUP BY account_id, platform, LOWER(TRIM(company))
+                """.trimIndent(),
+            )
+        }
     }
 
     private fun ensureAutomationComponentFlow(db: SQLiteDatabase) {

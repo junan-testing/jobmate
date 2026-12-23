@@ -507,20 +507,30 @@ class BossAdapter : PlatformAdapter {
         driver.sleep(800)
         // 自动追聊/发消息也必须在消息页「全部」分类里查找会话，避免误切到其他分类
         var allSelected = false
-        for (attempt in 0 until 3) {
-            val candidate = driver.findElements(
-                automationSelector(Platform.BOSS, "boss.all_category", UiSelector(textStartsWith = "全部")),
-                20,
-            ).filter { el ->
+        val allSelectors = automationSelectorList(
+            Platform.BOSS, "boss.all_category",
+            UiSelector(text = "全部"),
+            UiSelector(textStartsWith = "全部"),
+        )
+        for (attempt in 0 until 4) {
+            val candidate = driver.findElements(allSelectors.first(), 20) +
+                driver.findElements(allSelectors.last(), 20)
+            val pick = candidate.distinctBy { it.left to it.top }.filter { el ->
                 el.centerY < driver.screenHeight() * 45 / 100 && !el.text.contains("平台")
-            }.minByOrNull { it.centerY }
-            if (candidate != null) {
-                driver.clickElement(candidate)
+            }.minWithOrNull(compareBy({ it.centerY }, { it.centerX }))
+            if (pick != null) {
+                driver.clickElement(pick)
                 driver.sleep(650)
                 allSelected = true
                 break
             }
             driver.sleep(350)
+        }
+        if (!allSelected) return false
+        // 固定「全部」分类后先回到列表顶部，再只在当前分类中依次向下滑动查找，绝不切换其他分类
+        repeat(4) {
+            driver.swipeVertical(up = false)
+            driver.sleep(150)
         }
         // 消息列表加载可能较慢：先轮询等待名字出现，再滚动查找
         var found: UiElement? = null
@@ -530,16 +540,11 @@ class BossAdapter : PlatformAdapter {
             if (found == null) { driver.sleep(350); waitTries++ }
         }
         var tries = 0
-        while (found == null && tries < 5) {
+        while (found == null && tries < 20) {
             if (!driver.scrollForward()) break
             driver.sleep(500)
             found = findConversationElement(driver, conv)
             tries++
-        }
-        if (found == null) {
-            // 回到顶部再试一次
-            repeat(4) { driver.scrollBackward(); driver.sleep(250) }
-            found = findConversationElement(driver, conv)
         }
         if (found == null) return false
         if (!driver.clickElement(found)) return false
