@@ -39,10 +39,10 @@ fun IosSearchField(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(colors.inputBackground)
-            .border(1.dp, colors.separator, RoundedCornerShape(12.dp))
+            .border(1.dp, colors.separator, RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -89,7 +89,7 @@ fun MeScreen(
             Spacer(Modifier.height(12.dp))
             Text(statusLine, fontSize = 11.sp, color = colors.secondary)
             Spacer(Modifier.height(3.dp))
-            Text("设置", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = colors.text)
+            Text("设置", fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, color = colors.text)
 
             SectionLabel("招聘账号")
             SettingsGroup {
@@ -304,7 +304,7 @@ private fun SettingsRow(
         }
         if (trailingText != null) {
             Spacer(Modifier.size(6.dp))
-            Text(trailingText, fontSize = 10.5.sp, color = colors.tertiary, maxLines = 1)
+            Text(trailingText, fontSize = 11.sp, color = colors.secondary, maxLines = 1)
         }
         if (trailing != null) {
             Spacer(Modifier.size(8.dp))
@@ -332,7 +332,7 @@ private fun StatusBadge(on: Boolean) {
     ) {
         Text(
             if (on) "已开启" else "未开启",
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (on) colors.green else colors.orange,
         )

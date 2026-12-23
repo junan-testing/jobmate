@@ -133,20 +133,20 @@ fun AppliedCompaniesScreen(data: LoadedData, onBack: () -> Unit) {
 
     if (showClearConfirm) {
         IosDialog(
-            title = "清空已投递公司名单",
+            title = "清空已投公司",
             onDismiss = { showClearConfirm = false },
             onConfirm = {
                 scope.launch {
                     app.store.clearKnownCompanies()
                     showClearConfirm = false
-                    context.toast("已清空已投递公司名单")
+                    context.toast("已清空已投公司")
                 }
             },
             confirmText = "清空",
             destructive = true,
         ) {
             Text(
-                "清空后，名单中的公司可以再次被海投命中。历史投递记录、消息与自动化日志不会被删除，已投递过的相同职位仍会按职位去重。",
+                "清空后，名单中的公司可以再次被海投命中。历史投递记录、消息与运行日志不会被删除，已投递过的相同职位仍会按职位去重。",
                 fontSize = 14.sp, color = colors.text, lineHeight = 21.sp,
             )
         }

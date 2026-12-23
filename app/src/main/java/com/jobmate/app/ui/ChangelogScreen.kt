@@ -39,6 +39,11 @@ private data class ChangelogRelease(
 )
 
 private val CHANGELOG = listOf(
+    ChangelogRelease("2.15.0", "全局界面规范与体验优化", listOf(
+        "统一全局字号、对比度与触控区域，提升可读性和可操作性。",
+        "优化首页、消息、海投任务、主题与配色等页面布局和操作层级。",
+        "统一页面名称、弹窗与危险操作样式。",
+    )),
     ChangelogRelease("2.14.1", "首页文案优化", listOf(
         "优化首页标题区域与默认任务说明。",
     )),

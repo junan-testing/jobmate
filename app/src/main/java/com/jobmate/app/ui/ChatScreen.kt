@@ -271,7 +271,7 @@ fun ChatScreen(convId: Long, data: LoadedData, onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             if (sending) {
                 Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.blue)
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.accentText)
                 }
             } else {
                 IosIconButton(

@@ -170,7 +170,7 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                     return false
                 }
                 if (!selectedAccount.enabled) {
-                    error = "该账号已停用，请先在「设置 → 管理账号」中启用"
+                    error = "该账号已停用，请先在「设置 → 招聘账号」中启用"
                     return false
                 }
                 if (taskName.isBlank()) {
@@ -595,7 +595,7 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                 }
             }
             if (accounts.none { it.enabled }) {
-                Text("没有已启用的账号，请先在「设置 → 管理账号」里添加并启用。", fontSize = 14.sp, color = colors.secondary)
+                Text("没有已启用的账号，请先在「设置 → 招聘账号」里添加并启用。", fontSize = 14.sp, color = colors.secondary)
             }
         }
     }

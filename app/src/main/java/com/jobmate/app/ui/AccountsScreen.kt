@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -340,14 +341,14 @@ private fun AccountCard(
             }
             Box {
                 Row(
-                    Modifier.clip(RoundedCornerShape(10.dp))
+                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                         .clickable { onMenuOpenChange(!menuOpen) }
-                        .padding(horizontal = 5.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppIcon(res = R.drawable.ic_ix_more, tint = colors.secondary, size = 18.dp)
                     Spacer(Modifier.width(2.dp))
-                    Text("更多", fontSize = 10.5.sp, color = colors.secondary)
+                    Text("更多", fontSize = 11.sp, color = colors.secondary)
                 }
                 DropdownMenu(
                     expanded = menuOpen,
@@ -392,7 +393,7 @@ private fun AccountCard(
                 text = "检测登录",
                 onClick = onDetect,
                 modifier = Modifier.weight(1f),
-                style = IosButtonStyle.Secondary,
+                style = IosButtonStyle.Primary,
                 height = 44.dp,
                 loading = busyId == account.id,
             )

@@ -180,7 +180,7 @@ fun OnboardingScreen(
                         }
                     }
                     Text(
-                        "登录完成后，在「设置 → 账号」点「检测登录」即可确认状态。",
+                        "登录完成后，在「设置 → 招聘账号」点「检测登录」即可确认状态。",
                         fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
                     )

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -86,7 +87,7 @@ fun HomeScreen(
         Column(Modifier.padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(16.dp))
             Column(Modifier.padding(horizontal = 4.dp)) {
-                Text("首页", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = colors.text)
+                Text("首页", fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, color = colors.text)
                 Spacer(Modifier.height(14.dp))
             }
 
@@ -96,6 +97,18 @@ fun HomeScreen(
                     message = permissionMessage,
                     onClick = onOpenPermissions,
                 )
+                Spacer(Modifier.height(12.dp))
+            }
+
+            if (data.accounts.isEmpty()) {
+                IosCard {
+                    IosRow(
+                        title = "添加招聘平台账号",
+                        subtitle = "添加 BOSS直聘 / 智联招聘 账号后可开始投递",
+                        showChevron = true,
+                        onClick = onOpenAccounts,
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
             }
 
@@ -150,7 +163,7 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (running) "暂停投递" else "开始找工作",
+                    if (running) "暂停投递" else if (quickTask == null) "新建海投任务" else "开始找工作",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = ctaFg,
@@ -163,20 +176,21 @@ fun HomeScreen(
             }
             Text(
                 ctaCaption,
-                fontSize = 11.sp,
-                color = colors.tertiary,
+                fontSize = 12.sp,
+                color = colors.secondary,
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp),
             )
 
             HomeSectionLabel("快捷操作")
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 QuickActionCircle(
                     iconRes = R.drawable.ic_ix_followup,
                     label = "立即追聊",
                     badge = data.pendingFollowUpCount,
+                    modifier = Modifier.weight(1f),
                 ) {
                     if (data.pendingFollowUpCount <= 0) {
                         context.toast("现在没有需要追聊的会话")
@@ -188,12 +202,31 @@ fun HomeScreen(
                 QuickActionCircle(
                     iconRes = R.drawable.ic_ix_sync,
                     label = "同步消息",
+                    modifier = Modifier.weight(1f),
                 ) {
                     scope.launch { context.toast(app.engine.syncConversations()) }
                 }
             }
 
-            HomeSectionLabel("最近投递")
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "最近投递",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.secondary,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier.heightIn(min = 44.dp).clickable(onClick = onOpenTodayApplied)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("查看全部", fontSize = 13.sp, color = colors.accentText)
+                }
+            }
             if (data.applications.isEmpty()) {
                 IosCard {
                     EmptyState(
@@ -229,7 +262,7 @@ fun HomeScreen(
                                 Text(
                                     listOf(sanitizeJobText(record.company), sanitizeJobText(record.salary))
                                         .filter { it.isNotBlank() }.joinToString(" "),
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = colors.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -240,24 +273,12 @@ fun HomeScreen(
                                 Modifier.clip(RoundedCornerShape(999.dp)).background(colors.bg)
                                     .padding(horizontal = 7.dp, vertical = 3.dp),
                             ) {
-                                Text(record.status.label, fontSize = 10.sp, color = colors.secondary)
+                                Text(record.status.label, fontSize = 12.sp, color = colors.secondary)
                             }
                             Spacer(Modifier.width(6.dp))
-                            Text("›", fontSize = 18.sp, color = colors.tertiary)
+                            Text("›", fontSize = 18.sp, color = colors.secondary)
                         }
                     }
-                }
-            }
-
-            if (data.accounts.isEmpty()) {
-                HomeSectionLabel("账号")
-                IosCard {
-                    IosRow(
-                        title = "添加招聘平台账号",
-                        subtitle = "添加 BOSS直聘 / 智联招聘 账号后可开始投递",
-                        showChevron = true,
-                        onClick = onOpenAccounts,
-                    )
                 }
             }
 
@@ -270,7 +291,7 @@ fun HomeScreen(
 private fun HomeSectionLabel(text: String) {
     Text(
         text,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         color = Ios.colors.secondary,
         modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 7.dp),
@@ -299,7 +320,7 @@ private fun HeroTodayCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("今日投递", fontSize = 11.sp, color = colors.secondary)
                 Spacer(Modifier.weight(1f))
-                Text("›", fontSize = 18.sp, color = colors.tertiary)
+                Text("›", fontSize = 18.sp, color = colors.secondary)
             }
             Text(
                 applied.toString(),
@@ -309,7 +330,7 @@ private fun HeroTodayCard(
                 lineHeight = 48.sp,
                 modifier = Modifier.padding(top = 6.dp),
             )
-            Text("查看今日投递记录", fontSize = 11.sp, color = colors.tertiary, modifier = Modifier.padding(top = 6.dp))
+            Text("查看今日投递记录", fontSize = 11.sp, color = colors.secondary, modifier = Modifier.padding(top = 6.dp))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.separator))
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
@@ -326,7 +347,7 @@ private fun HeroMetric(label: String, value: Int, modifier: Modifier = Modifier,
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
-        Text(label, fontSize = 10.sp, color = colors.secondary, maxLines = 1)
+        Text(label, fontSize = 11.sp, color = colors.secondary, maxLines = 1)
         Text(
             value.toString(),
             fontSize = 21.sp,
@@ -353,9 +374,9 @@ private fun RunningTaskCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(colors.blue))
             Spacer(Modifier.width(6.dp))
-            Text("正在执行", fontSize = 10.sp, color = colors.secondary)
+            Text("正在执行", fontSize = 11.sp, color = colors.secondary)
             Spacer(Modifier.weight(1f))
-            Text(if (!taskName.isNullOrBlank()) "海投任务" else label, fontSize = 10.sp, color = colors.tertiary)
+            Text(if (!taskName.isNullOrBlank()) "海投任务" else label, fontSize = 11.sp, color = colors.secondary)
         }
         if (!taskName.isNullOrBlank()) {
             Text(
@@ -374,11 +395,11 @@ private fun RunningTaskCard(
             Modifier.fillMaxWidth().padding(top = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(step.ifBlank { "准备中" }, fontSize = 10.5.sp, color = colors.secondary, modifier = Modifier.weight(1f))
+            Text(step.ifBlank { "准备中" }, fontSize = 11.sp, color = colors.secondary, modifier = Modifier.weight(1f))
             if (fraction > 0f) {
                 Text(
                     "${(fraction * 100).toInt()}%",
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.text,
                 )
@@ -392,36 +413,37 @@ private fun QuickActionCircle(
     iconRes: Int,
     label: String,
     badge: Int = 0,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = Ios.colors
-    Column(
-        Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier.heightIn(min = 56.dp).clip(shape).background(colors.card)
+            .border(1.dp, colors.separator, shape).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(colors.fill),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(res = iconRes, tint = colors.accentText, size = 20.dp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 13.sp, color = colors.text, modifier = Modifier.weight(1f))
+        if (badge > 0) {
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(colors.card)
-                    .border(1.dp, colors.separator, CircleShape),
-                contentAlignment = Alignment.Center,
+                Modifier.clip(RoundedCornerShape(999.dp)).background(colors.accentFill)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
-                AppIcon(res = iconRes, tint = colors.blue, size = 22.dp)
-            }
-            if (badge > 0) {
-                Box(
-                    Modifier.clip(RoundedCornerShape(999.dp)).background(colors.blue)
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        if (badge > 99) "99+" else badge.toString(),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                    )
-                }
+                Text(
+                    if (badge > 99) "99+" else badge.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(label, fontSize = 11.sp, color = colors.secondary)
     }
 }

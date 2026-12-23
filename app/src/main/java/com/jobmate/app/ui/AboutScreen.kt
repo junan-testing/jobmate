@@ -82,7 +82,7 @@ fun AboutScreen(
             }
 
             Spacer(Modifier.height(10.dp))
-            SectionHeader("海投助手 开发者", Modifier.padding(horizontal = 4.dp))
+            SectionHeader("开发者", Modifier.padding(horizontal = 4.dp))
             IosCard {
                 Column {
                     IosRow(title = "JunAn")
@@ -101,10 +101,10 @@ fun AboutScreen(
             }
 
             Text(
-                "版本 $versionName · 开发者：JunAn\n所有账号信息、消息与投递记录仅保存在本机 SQLite 数据库中，应用未申请网络权限。",
-                fontSize = 12.sp,
+                "所有账号信息、消息与投递记录仅保存在本机 SQLite 数据库中，应用未申请网络权限。",
+                fontSize = 13.sp,
                 color = colors.secondary,
-                lineHeight = 19.sp,
+                lineHeight = 20.sp,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp),
             )
             Spacer(Modifier.height(32.dp))

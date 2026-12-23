@@ -328,7 +328,7 @@ fun TasksScreen(
                 }
             }
             if (data.accounts.none { it.enabled }) {
-                Text("没有已启用的账号，请先在「设置 → 管理账号」里添加并启用。", fontSize = 14.sp, color = colors.secondary)
+                Text("没有已启用的账号，请先在「设置 → 招聘账号」里添加并启用。", fontSize = 14.sp, color = colors.secondary)
             }
         }
     }
@@ -370,7 +370,7 @@ fun TasksScreen(
             destructive = true,
         ) {
             Text(
-                "将任务「${task.name}」的已投递、跳过、失败计数清零，状态恢复为未开始。历史投递记录、会话和已投递公司名单不会被删除。",
+                "将任务「${task.name}」的已投递、跳过、失败计数清零，状态恢复为未开始。历史投递记录、会话和已投公司不会被删除。",
                 fontSize = 14.sp, color = colors.secondary, lineHeight = 20.sp,
             )
         }
@@ -565,29 +565,28 @@ private fun TaskCard(
                 ) {
                     Text("上次运行", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary)
                     Spacer(Modifier.width(6.dp))
-                    Text(Formatters.dateTime(task.lastRunAt), fontSize = 10.sp, color = colors.tertiary)
+                    Text(Formatters.dateTime(task.lastRunAt), fontSize = 11.sp, color = colors.secondary)
                 }
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (running) {
-                    IosButton("暂停", onPause, Modifier.weight(1f), style = IosButtonStyle.Secondary, height = 36.dp)
+                    IosButton("暂停", onPause, Modifier.weight(1f), style = IosButtonStyle.Secondary)
                 } else {
                     IosButton(
                         text = "开始",
                         onClick = onStart,
                         modifier = Modifier.weight(1f),
                         enabled = !engineBusy && accountEnabled,
-                        height = 36.dp,
                     )
                 }
-                IosButton("编辑", onEdit, Modifier.weight(1f), style = IosButtonStyle.Secondary, height = 36.dp)
+                IosButton("编辑", onEdit, Modifier.weight(1f), style = IosButtonStyle.Secondary)
                 IosIconButton(
                     icon = if (actionsExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                     contentDescription = if (actionsExpanded) "收起更多操作" else "更多操作",
                     onClick = { actionsExpanded = !actionsExpanded },
                     tint = colors.secondary,
-                    size = 36.dp,
+                    size = 44.dp,
                 )
             }
             if (actionsExpanded) {
@@ -599,8 +598,8 @@ private fun TaskCard(
                 ) {
                     Text(
                         "备注：置顶新任务时，原置顶任务会自动取消置顶。",
-                        fontSize = 10.sp,
-                        color = colors.tertiary,
+                        fontSize = 11.sp,
+                        color = colors.secondary,
                         lineHeight = 15.sp,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     )
@@ -668,7 +667,7 @@ private fun TaskConfigSideGroup(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text("$count 项", fontSize = 10.sp, color = colors.tertiary, modifier = Modifier.padding(top = 3.dp))
+                Text("$count 项", fontSize = 11.sp, color = colors.secondary, modifier = Modifier.padding(top = 3.dp))
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -691,7 +690,7 @@ private fun TaskConfigSideGroup(
                     Text(
                         chip,
                         fontSize = 11.sp,
-                        color = if (keywordStyle) colors.blue else colors.text,
+                        color = if (keywordStyle) colors.accentText else colors.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -722,8 +721,8 @@ private fun TaskMenuRow(
             Spacer(Modifier.width(8.dp))
             Text(
                 description,
-                fontSize = 9.5.sp,
-                color = if (itemTint == colors.red) colors.red.copy(alpha = 0.72f) else colors.tertiary,
+                fontSize = 11.sp,
+                color = if (itemTint == colors.red) colors.red.copy(alpha = 0.72f) else colors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

@@ -67,9 +67,9 @@ fun LicenseScreen(onBack: () -> Unit) {
                     )
                     Text(
                         MIT_LICENSE_TEXT,
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         color = colors.secondary,
-                        lineHeight = 19.sp,
+                        lineHeight = 22.sp,
                         modifier = Modifier.padding(top = 10.dp),
                     )
                 }
@@ -85,16 +85,16 @@ fun LicenseScreen(onBack: () -> Unit) {
                     )
                     Text(
                         "Iconsax\nCopyright (c) Iconsax / Vuesax\nIconsax Free License",
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         color = colors.secondary,
-                        lineHeight = 19.sp,
+                        lineHeight = 22.sp,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     Text(
                         "本应用使用的 Iconsax 免费图标可按 Iconsax Free License 用于个人和商业产品，不单独转售或再分发图标本身。",
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         color = colors.secondary,
-                        lineHeight = 19.sp,
+                        lineHeight = 22.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
