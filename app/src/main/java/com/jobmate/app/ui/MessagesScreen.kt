@@ -153,6 +153,15 @@ fun MessagesScreen(
                 },
             )
         }
+        if (!accessibilityOn) {
+            PermissionBanner(
+                title = "自动操作权限未开启",
+                message = "开启无障碍服务后可同步消息、发送消息和自动追聊",
+                onClick = onOpenPermissions,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         IosCard(Modifier.padding(horizontal = 16.dp)) {
             Column(
                 Modifier.padding(10.dp),
@@ -217,16 +226,6 @@ fun MessagesScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
-        if (!accessibilityOn) {
-            PermissionBanner(
-                title = "自动操作权限未开启",
-                message = "开启无障碍服务后可同步消息、发送消息和自动追聊",
-                onClick = onOpenPermissions,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            Spacer(Modifier.height(6.dp))
-        }
-
         if (filtered.isEmpty()) {
             EmptyState(
                 icon = Icons.Filled.Email,

@@ -33,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +89,11 @@ fun PermissionBanner(
     val haloScale = if (animationsEnabled) 0.86f + breath * 0.26f else 1f
     val haloAlpha = if (animationsEnabled) 0.25f + breath * 0.43f else 0.4f
     val iconScale = if (animationsEnabled) 1f + breath * 0.045f else 1f
+    val warningText = if (colors.bg.luminance() > 0.5f) {
+        lerp(colors.orange, Color.Black, 0.38f)
+    } else {
+        lerp(colors.orange, Color.White, 0.22f)
+    }
     val shape = RoundedCornerShape(18.dp)
 
     Row(
@@ -127,7 +135,7 @@ fun PermissionBanner(
                 title,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.text,
+                color = warningText,
                 lineHeight = 18.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -135,7 +143,7 @@ fun PermissionBanner(
             Text(
                 message,
                 fontSize = 11.5.sp,
-                color = colors.secondary,
+                color = colors.text.copy(alpha = 0.86f),
                 lineHeight = 15.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -149,7 +157,7 @@ fun PermissionBanner(
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = colors.secondary,
+                tint = warningText,
                 modifier = Modifier.size(20.dp),
             )
         }
