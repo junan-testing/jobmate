@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -56,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobmate.app.automation.AccessibilityBridge
 import com.jobmate.app.automation.Permissions
 import com.jobmate.app.JobMateApp
+import com.jobmate.app.core.DateRangeFilter
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
 import com.jobmate.app.ui.components.IosTab
@@ -198,6 +200,8 @@ fun AppRoot() {
     var tasksPlatformFilter by rememberSaveable { mutableStateOf(0) }
     var messagesQuery by rememberSaveable { mutableStateOf("") }
     var tasksQuery by rememberSaveable { mutableStateOf("") }
+    var tasksDateFilter by rememberSaveable { mutableStateOf(DateRangeFilter.TODAY) }
+    var messagesDateFilter by rememberSaveable { mutableStateOf(DateRangeFilter.ALL) }
     val homeRequests by NavigationBus.homeRequests.collectAsStateWithLifecycle()
     LaunchedEffect(homeRequests) {
         if (homeRequests > 0L) {
@@ -271,17 +275,10 @@ fun AppRoot() {
         Box(Modifier.fillMaxSize()) {
                 when (route) {
                     "tabs" -> if (!data.onboardingDone) {
-                        OnboardingScreen(
-                            step = onboardStep,
-                            onStepChange = { onboardStep = it },
+                        GuideScreen(
                             accessibilityOn = accessibilityOn,
                             notifListenerOn = notifListenerOn,
-                            accounts = data.accounts,
-                            onAddAccount = { navigate("accounts") },
-                            onStartJob = {
-                                scope.launch { app.store.setOnboardingDone() }
-                                navigate("taskEdit", 0L)
-                            },
+                            onBack = { scope.launch { app.store.setOnboardingDone() } },
                             onFinish = { scope.launch { app.store.setOnboardingDone() } },
                         )
                     } else when (tabKey) {
@@ -291,22 +288,53 @@ fun AppRoot() {
                             accessibilityOn = accessibilityOn,
                             notifListenerOn = notifListenerOn,
                             onOpenChat = { navigate("chat", it) },
-                            onOpenTasks = { tabKey = "tasks" },
+                            onOpenTasks = { tabKey = "tasks"; tasksSegment = 1 },
+                            onOpenTodayApplied = {
+                                tabKey = "tasks"
+                                tasksSegment = 1
+                                tasksPlatformFilter = 0
+                                tasksQuery = ""
+                                tasksDateFilter = DateRangeFilter.TODAY
+                            },
+                            onOpenMessagesFilter = { filter ->
+                                tabKey = "messages"
+                                messagesFilter = filter
+                                messagesPlatformFilter = 0
+                                messagesQuery = ""
+                                messagesDateFilter = DateRangeFilter.ALL
+                            },
                             onNewTask = { navigate("taskEdit", 0L) },
                             onOpenAccounts = { navigate("accounts") },
-                            onOpenPermissions = { navigate("guide") },
+                            onOpenPermissions = {
+                                if (!context.openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
+                                    context.toast("请在系统设置中开启无障碍服务")
+                                }
+                            },
                         )
                         "messages" -> MessagesScreen(
                             data = data,
                             accessibilityOn = accessibilityOn,
                             filter = messagesFilter,
-                            onFilterChange = { messagesFilter = it },
+                            onFilterChange = { newFilter ->
+                                messagesFilter = newFilter
+                                if (newFilter == 3 ||
+                                    (newFilter == 2 && messagesDateFilter == DateRangeFilter.LAST_30_DAYS)
+                                ) {
+                                    messagesDateFilter = DateRangeFilter.ALL
+                                }
+                            },
                             platformFilter = messagesPlatformFilter,
                             onPlatformFilterChange = { messagesPlatformFilter = it },
                             searchQuery = messagesQuery,
                             onSearchQueryChange = { messagesQuery = it },
+                            dateFilter = messagesDateFilter,
+                            onDateFilterChange = { messagesDateFilter = it },
                             onOpenChat = { navigate("chat", it) },
-                            onOpenPermissions = { navigate("guide") },
+                            onOpenPermissions = {
+                                if (!context.openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
+                                    context.toast("请在系统设置中开启无障碍服务")
+                                }
+                            },
                         )
                         "tasks" -> TasksScreen(
                             data = data,
@@ -317,6 +345,8 @@ fun AppRoot() {
                             onPlatformFilterChange = { tasksPlatformFilter = it },
                             searchQuery = tasksQuery,
                             onSearchQueryChange = { tasksQuery = it },
+                            dateFilter = tasksDateFilter,
+                            onDateFilterChange = { tasksDateFilter = it },
                             onNewTask = { navigate("taskEdit", 0L) },
                             onEditTask = { navigate("taskEdit", it) },
                             onOpenChat = { navigate("chat", it) },
@@ -332,9 +362,11 @@ fun AppRoot() {
                             onOpenComponents = { navigate("automationComponents") },
                             onOpenAppearance = { navigate("appearance") },
                             onOpenGuide = { navigate("guide") },
-                            onOpenChangelog = { navigate("changelog") },
+                            onOpenPrivacy = { navigate("privacy") },
+                            onOpenAbout = { navigate("about") },
                             onOpenVariables = { navigate("variables") },
                             onOpenBlacklist = { navigate("blacklist") },
+                            onOpenAppliedCompanies = { navigate("appliedCompanies") },
                         )
                     }
                     "chat" -> ChatScreen(routeId, data, onBack = { backToTabs() })
@@ -345,10 +377,22 @@ fun AppRoot() {
                     "logs" -> LogsScreen(data, onBack = { backToTabs() })
                     "automationComponents" -> AutomationComponentsScreen(data, onBack = { backToTabs() })
                     "appearance" -> AppearanceSettingsScreen(data, onBack = { backToTabs() })
-                    "guide" -> GuideScreen(onBack = { backToTabs() })
+                    "guide" -> GuideScreen(
+                        accessibilityOn = accessibilityOn,
+                        notifListenerOn = notifListenerOn,
+                        onBack = { backToTabs() },
+                    )
+                    "privacy" -> DataPrivacyScreen(onBack = { backToTabs() })
+                    "about" -> AboutScreen(
+                        onBack = { backToTabs() },
+                        onOpenChangelog = { navigate("changelog") },
+                        onOpenLicense = { navigate("license") },
+                    )
+                    "license" -> LicenseScreen(onBack = { backToTabs() })
                     "changelog" -> ChangelogScreen(onBack = { backToTabs() })
                     "variables" -> VariableManageScreen(data, onBack = { backToTabs() })
                     "blacklist" -> CompanyBlacklistScreen(data, onBack = { backToTabs() })
+                    "appliedCompanies" -> AppliedCompaniesScreen(data, onBack = { backToTabs() })
                 }
         }
         if (route == "tabs" && data.onboardingDone) {

@@ -51,6 +51,7 @@ data class Conversation(
     val lastOutboundAt: Long = 0,
     val appliedAt: Long = 0,
     val archived: Boolean = false,
+    val followUpExcluded: Boolean = false,
     val labels: String = "",
     val salary: String = "",
 )
@@ -163,6 +164,7 @@ data class Task(
     val failed: Int = 0,
     val lastRunAt: Long = 0,
     val createdAt: Long = 0,
+    val pinned: Boolean = false,
 )
 
 data class FollowUpRule(
@@ -252,6 +254,14 @@ fun jobKey(company: String, title: String): String =
         .lowercase()
         .replace(Regex("\\s+"), " ")
 
+data class KnownCompany(
+    val accountId: Long,
+    val platform: Platform,
+    val company: String,
+    val source: String = "messages",
+    val createdAt: Long = 0,
+)
+
 /** 首页/消息页需要的聚合快照。 */
 data class LoadedData(
     val accounts: List<Account> = emptyList(),
@@ -273,6 +283,7 @@ data class LoadedData(
     val initSyncDone: Boolean = false,
     val customVars: Map<String, String> = emptyMap(),
     val companyBlacklist: List<String> = emptyList(),
+    val knownCompanies: List<KnownCompany> = emptyList(),
     val automationComponents: List<AutomationComponentOverride> = emptyList(),
     val themeConfig: AppThemeConfig = AppThemeConfig(),
 ) {

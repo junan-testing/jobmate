@@ -10,12 +10,15 @@ import com.jobmate.app.core.ApplyStatus
 import com.jobmate.app.core.AutomationComponentOverride
 import com.jobmate.app.core.AutomationSelectorRegistry
 import com.jobmate.app.core.AppThemeConfig
+import com.jobmate.app.core.AppThemeMode
+import com.jobmate.app.core.AppIconStyle
 import com.jobmate.app.core.Conversation
 import com.jobmate.app.core.Direction
 import com.jobmate.app.core.FollowUpPolicy
 import com.jobmate.app.core.FollowUpRule
 import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
+import com.jobmate.app.core.KnownCompany
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.LogEntry
 import com.jobmate.app.core.LoginState
@@ -23,6 +26,7 @@ import com.jobmate.app.core.LoopMath
 import com.jobmate.app.core.Message
 import com.jobmate.app.core.Platform
 import com.jobmate.app.core.sanitizeJobText
+import com.jobmate.app.core.sanitizeCompanyName
 import com.jobmate.app.core.companyMatchesKeyword
 import com.jobmate.app.core.looksLikeZhaopinMetaInfo
 import com.jobmate.app.core.isDraftPreview
@@ -52,6 +56,7 @@ class DataStore(context: Context) {
     init {
         scope.launch {
             seedDefaults()
+            cleanupInvalidCompanyData()
             reload()
         }
     }
@@ -69,7 +74,7 @@ class DataStore(context: Context) {
         val conversations = db.rawQuery("SELECT * FROM conversations ORDER BY last_message_at DESC, id DESC", null).use { c ->
             buildList { while (c.moveToNext()) add(readConversation(c)) }
         }
-        val tasks = db.rawQuery("SELECT * FROM tasks ORDER BY id DESC", null).use { c ->
+        val tasks = db.rawQuery("SELECT * FROM tasks ORDER BY pinned DESC, id DESC", null).use { c ->
             buildList { while (c.moveToNext()) add(readTask(c)) }
         }
         val applications = db.rawQuery("SELECT * FROM applications ORDER BY applied_at DESC, id DESC", null).use { c ->
@@ -111,16 +116,41 @@ class DataStore(context: Context) {
         }
         val companyBlacklist = getSetting(db, KEY_COMPANY_BLACKLIST, "")
             .split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val knownCompanies = db.rawQuery(
+            "SELECT account_id, platform, company, source, created_at FROM known_companies ORDER BY created_at DESC",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val companyName = sanitizeCompanyName(c.getString(2).orEmpty())
+                    if (companyName.isNotEmpty()) {
+                        add(
+                            KnownCompany(
+                                accountId = c.getLong(0),
+                                platform = Platform.fromId(c.getString(1)),
+                                company = companyName,
+                                source = c.getString(3).orEmpty(),
+                                createdAt = c.getLong(4),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
         val automationComponents = db.rawQuery(
             "SELECT * FROM automation_components ORDER BY platform, key", null,
         ).use { c -> buildList { while (c.moveToNext()) add(readAutomationComponent(c)) } }
         val themeConfig = AppThemeConfig(
             bubbleBackground = parseThemeColor(getSetting(db, ThemeColorSlot.BUBBLE_BACKGROUND.key, "")),
             bubbleAlpha = getSetting(db, "theme_bubble_alpha", "").toFloatOrNull()?.coerceIn(0.15f, 1f),
+            panelAlpha = getSetting(db, "theme_panel_alpha", "").toFloatOrNull()?.coerceIn(0.2f, 1f),
             primary = parseThemeColor(getSetting(db, ThemeColorSlot.PRIMARY.key, "")),
             unselected = parseThemeColor(getSetting(db, ThemeColorSlot.UNSELECTED.key, "")),
             inputBackground = parseThemeColor(getSetting(db, ThemeColorSlot.INPUT_BACKGROUND.key, "")),
             hintBackground = parseThemeColor(getSetting(db, ThemeColorSlot.HINT_BACKGROUND.key, "")),
+            themeMode = getSetting(db, "theme_mode", "").ifBlank { null },
+            followWallpaper = getSetting(db, "theme_follow_wallpaper", "0") == "1",
+            iconStyle = getSetting(db, "theme_icon_style", "").ifBlank { null },
         )
 
         _data.value = LoadedData(
@@ -143,6 +173,7 @@ class DataStore(context: Context) {
             initSyncDone = initSyncDone,
             customVars = customVars,
             companyBlacklist = companyBlacklist,
+            knownCompanies = knownCompanies,
             automationComponents = automationComponents,
             themeConfig = themeConfig,
         )
@@ -421,7 +452,7 @@ class DataStore(context: Context) {
             if (name.isEmpty()) return@withContext false
             // 我方未发送的草稿（如 BOSS 列表里的 [草稿] 开头文案）不写入会话，也不触发已读/待追聊状态
             if (isDraftPreview(body)) return@withContext false
-            val cleanCompany = company.trim()
+            val cleanCompany = sanitizeCompanyName(company)
             val cleanJob = jobTitle.trim()
             val cleanSalary = sanitizeJobText(salary).trim()
             var convId = findConversationId(db, accountId, name, cleanCompany)
@@ -618,6 +649,7 @@ class DataStore(context: Context) {
         label: String,
         type: SelectorType,
         value: String,
+        flow: String = "自定义流程",
     ) {
         withContext(Dispatchers.IO) {
             helper.writableDatabase.insertWithOnConflict(
@@ -628,12 +660,25 @@ class DataStore(context: Context) {
                     put("label", label.trim())
                     put("selector_type", type.name)
                     put("selector_value", value.trim())
+                    put("flow", flow.ifBlank { "自定义流程" })
                     put("updated_at", System.currentTimeMillis())
                 },
                 SQLiteDatabase.CONFLICT_REPLACE,
             )
         }
         reload()
+    }
+
+    suspend fun addCustomAutomationComponent(
+        platform: Platform,
+        flow: String,
+        label: String,
+        type: SelectorType,
+        value: String,
+    ): String {
+        val key = "custom.${System.currentTimeMillis()}"
+        saveAutomationComponent(platform, key, label, type, value, flow)
+        return key
     }
 
     suspend fun resetAutomationComponent(platform: Platform, key: String) {
@@ -680,6 +725,62 @@ class DataStore(context: Context) {
         reload()
     }
 
+    suspend fun setPanelAlpha(alpha: Float) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.insertWithOnConflict(
+                "settings", null,
+                ContentValues().apply {
+                    put("key", "theme_panel_alpha")
+                    put("value", alpha.coerceIn(0.2f, 1f).toString())
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        reload()
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.insertWithOnConflict(
+                "settings", null,
+                ContentValues().apply {
+                    put("key", "theme_mode")
+                    put("value", mode.key)
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        reload()
+    }
+
+    suspend fun setFollowWallpaper(enabled: Boolean) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.insertWithOnConflict(
+                "settings", null,
+                ContentValues().apply {
+                    put("key", "theme_follow_wallpaper")
+                    put("value", if (enabled) "1" else "0")
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        reload()
+    }
+
+    suspend fun setIconStyle(style: AppIconStyle) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.insertWithOnConflict(
+                "settings", null,
+                ContentValues().apply {
+                    put("key", "theme_icon_style")
+                    put("value", style.key)
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        reload()
+    }
+
     suspend fun setConversationRead(id: Long) {
         withContext(Dispatchers.IO) {
             helper.writableDatabase.update("conversations", ContentValues().apply { put("unread", 0) }, "id=?", arrayOf(id.toString()))
@@ -689,7 +790,28 @@ class DataStore(context: Context) {
 
     suspend fun setReplyState(id: Long, state: ReplyState) {
         withContext(Dispatchers.IO) {
-            helper.writableDatabase.update("conversations", ContentValues().apply { put("reply_state", state.name) }, "id=?", arrayOf(id.toString()))
+            helper.writableDatabase.update(
+                "conversations",
+                ContentValues().apply {
+                    put("reply_state", state.name)
+                    if (state == ReplyState.WAITING_REPLY) put("followup_excluded", 0)
+                },
+                "id=?",
+                arrayOf(id.toString()),
+            )
+        }
+        reload()
+    }
+
+    /** 平台中确认找不到对应 HR/公司时，从「待追聊」列表移除（保留消息与投递记录）。 */
+    suspend fun removeFromFollowUp(convId: Long) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.update(
+                "conversations",
+                ContentValues().apply { put("followup_excluded", 1) },
+                "id=?",
+                arrayOf(convId.toString()),
+            )
         }
         reload()
     }
@@ -708,7 +830,7 @@ class DataStore(context: Context) {
             db.beginTransaction()
             try {
                 db.execSQL(
-                    "UPDATE conversations SET last_message=?, last_message_at=?, last_outbound_at=?, unread=0, reply_state=? WHERE id=?",
+                    "UPDATE conversations SET last_message=?, last_message_at=?, last_outbound_at=?, unread=0, reply_state=?, followup_excluded=0 WHERE id=?",
                     arrayOf<Any>(content, ts, ts, ReplyState.WAITING_REPLY.name, convId),
                 )
                 insertMessageIfNew(db, convId, Direction.OUT, content, ts, source)
@@ -731,7 +853,8 @@ class DataStore(context: Context) {
                     UPDATE conversations
                     SET follow_count = follow_count + 1, last_follow_at = ?, followed_on = ?,
                         last_outbound_at = ?, last_message = ?, last_message_at = ?, unread = 0,
-                        reply_state = CASE WHEN reply_state = 'STOPPED' THEN reply_state ELSE 'WAITING_REPLY' END
+                        reply_state = CASE WHEN reply_state = 'STOPPED' THEN reply_state ELSE 'WAITING_REPLY' END,
+                        followup_excluded = 0
                     WHERE id = ?
                     """.trimIndent(),
                     arrayOf<Any>(ts, FollowUpPolicy.dayKey(ts), ts, content, ts, convId),
@@ -820,7 +943,7 @@ class DataStore(context: Context) {
             db.beginTransaction()
             try {
                 val name = hrName.trim().ifEmpty { job.company.ifEmpty { "招聘者" } }
-                val cleanCompany = job.company
+                val cleanCompany = sanitizeCompanyName(job.company)
                 val cleanTitle = job.title
                 val cleanSalary = sanitizeJobText(job.salary)
                 var convId = findConversationId(db, account.id, name, cleanCompany)
@@ -876,6 +999,22 @@ class DataStore(context: Context) {
                     },
                     SQLiteDatabase.CONFLICT_IGNORE,
                 )
+                if (cleanCompany.isNotBlank()) {
+                    val normalizedCompany = normalizeCompany(cleanCompany)
+                    if (normalizedCompany.isNotEmpty()) {
+                        db.insertWithOnConflict(
+                            "known_companies", null,
+                            ContentValues().apply {
+                                put("account_id", account.id)
+                                put("platform", account.platform.id)
+                                put("company", normalizedCompany)
+                                put("source", "applied")
+                                put("created_at", ts)
+                            },
+                            SQLiteDatabase.CONFLICT_IGNORE,
+                        )
+                    }
+                }
                 db.setTransactionSuccessful()
                 convId
             } finally {
@@ -1007,6 +1146,31 @@ class DataStore(context: Context) {
         reload()
     }
 
+    /** 置顶任务；同一时间只保留一个置顶任务，置顶新任务时自动取消旧置顶。 */
+    suspend fun setTaskPinned(taskId: Long, pinned: Boolean) {
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            val exists = db.rawQuery("SELECT 1 FROM tasks WHERE id=?", arrayOf(taskId.toString())).use { it.moveToFirst() }
+            if (exists) {
+                db.beginTransaction()
+                try {
+                    if (pinned) {
+                        db.execSQL(
+                            "UPDATE tasks SET pinned = CASE WHEN id = ? THEN 1 ELSE 0 END",
+                            arrayOf<Any>(taskId),
+                        )
+                    } else {
+                        db.execSQL("UPDATE tasks SET pinned = 0 WHERE id = ?", arrayOf<Any>(taskId))
+                    }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
+        }
+        reload()
+    }
+
     suspend fun getTask(id: Long): Task? = withContext(Dispatchers.IO) {
         helper.readableDatabase.rawQuery("SELECT * FROM tasks WHERE id=?", arrayOf(id.toString())).use { c ->
             if (c.moveToFirst()) readTask(c) else null
@@ -1019,6 +1183,28 @@ class DataStore(context: Context) {
                 "tasks", ContentValues().apply { put("status", status.name) },
                 "id=?", arrayOf(id.toString()),
             )
+        }
+        reload()
+    }
+
+    /** 重置任务进度为 0（不删除投递记录、会话与已投递公司名单）。 */
+    suspend fun resetTaskProgress(id: Long) {
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            db.update(
+                "tasks",
+                ContentValues().apply {
+                    put("executed", 0)
+                    put("skipped", 0)
+                    put("failed", 0)
+                    put("last_run_at", 0)
+                    put("status", TaskStatus.IDLE.name)
+                },
+                "id=?",
+                arrayOf(id.toString()),
+            )
+            // 同步清零多账号各自保存的进度，避免切换账号后旧进度恢复
+            db.delete("task_account_progress", "task_id=?", arrayOf(id.toString()))
         }
         reload()
     }
@@ -1198,7 +1384,8 @@ class DataStore(context: Context) {
         companies: Collection<String>,
         source: String = "messages",
     ): Int {
-        val normalized = companies.map { normalizeCompany(it) }.filter { it.isNotEmpty() }.distinct()
+        val normalized = companies.map { normalizeCompany(sanitizeCompanyName(it)) }
+            .filter { it.isNotEmpty() }.distinct()
         if (normalized.isEmpty()) return 0
         return withContext(Dispatchers.IO) {
             val db = helper.writableDatabase
@@ -1228,6 +1415,51 @@ class DataStore(context: Context) {
         }
     }
 
+    /** 清理历史脏数据：薪资范围、聊天预览等被误识别成公司名，仅在已投公司名单和公司字段中移除。 */
+    suspend fun cleanupInvalidCompanyData() {
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            val badKnownIds = ArrayList<Long>()
+            db.rawQuery("SELECT id, company FROM known_companies", null).use { c ->
+                while (c.moveToNext()) {
+                    if (sanitizeCompanyName(c.getString(1).orEmpty()).isEmpty()) badKnownIds.add(c.getLong(0))
+                }
+            }
+            badKnownIds.forEach { id ->
+                db.delete("known_companies", "id=?", arrayOf(id.toString()))
+            }
+            val badConversationIds = ArrayList<Long>()
+            db.rawQuery("SELECT id, company FROM conversations WHERE TRIM(company)<>''", null).use { c ->
+                while (c.moveToNext()) {
+                    if (sanitizeCompanyName(c.getString(1).orEmpty()).isEmpty()) badConversationIds.add(c.getLong(0))
+                }
+            }
+            badConversationIds.forEach { id ->
+                db.update(
+                    "conversations",
+                    ContentValues().apply { put("company", "") },
+                    "id=?",
+                    arrayOf(id.toString()),
+                )
+            }
+            val badApplicationIds = ArrayList<Long>()
+            db.rawQuery("SELECT id, company FROM applications WHERE TRIM(company)<>''", null).use { c ->
+                while (c.moveToNext()) {
+                    if (sanitizeCompanyName(c.getString(1).orEmpty()).isEmpty()) badApplicationIds.add(c.getLong(0))
+                }
+            }
+            badApplicationIds.forEach { id ->
+                db.update(
+                    "applications",
+                    ContentValues().apply { put("company", "") },
+                    "id=?",
+                    arrayOf(id.toString()),
+                )
+            }
+        }
+        reload()
+    }
+
     suspend fun hasKnownCompany(accountId: Long, company: String): Boolean = withContext(Dispatchers.IO) {
         if (company.isBlank()) return@withContext false
         val rows = ArrayList<String>()
@@ -1236,6 +1468,37 @@ class DataStore(context: Context) {
             arrayOf(accountId.toString()),
         ).use { c -> while (c.moveToNext()) rows.add(c.getString(0)) }
         rows.any { companyEquals(it, company) }
+    }
+
+    /** 一键清空已投递公司名单（不删除投递记录和消息）。 */
+    suspend fun clearKnownCompanies(): Int {
+        val deleted = withContext(Dispatchers.IO) {
+            helper.writableDatabase.delete("known_companies", null, null)
+        }
+        reload()
+        return deleted
+    }
+
+    /** 从已投递公司名单中删除单个公司（不删除历史投递记录与消息）；匹配同一账号下的规范化公司名。 */
+    suspend fun deleteKnownCompany(accountId: Long, company: String) {
+        val target = company.trim()
+        if (target.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            val rows = ArrayList<String>()
+            db.rawQuery(
+                "SELECT company FROM known_companies WHERE account_id=?",
+                arrayOf(accountId.toString()),
+            ).use { c -> while (c.moveToNext()) rows.add(c.getString(0)) }
+            rows.filter { companyEquals(it, target) }.forEach { stored ->
+                db.delete(
+                    "known_companies",
+                    "account_id=? AND company=?",
+                    arrayOf(accountId.toString(), stored),
+                )
+            }
+        }
+        reload()
     }
 
     suspend fun setCustomVar(name: String, value: String) {
@@ -1345,6 +1608,18 @@ class DataStore(context: Context) {
             arrayOf(accountId.toString(), hrName, company),
         ).use { c -> if (c.moveToFirst()) return c.getLong(0) }
         if (company.isNotBlank()) {
+            // 平台列表可能把公司名截断（如“广州星火无限游戏科...”），按前缀匹配已有会话，避免重复或错配
+            db.rawQuery(
+                "SELECT id, company FROM conversations WHERE account_id=? AND hr_name=? ORDER BY last_message_at DESC",
+                arrayOf(accountId.toString(), hrName),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val stored = c.getString(1).orEmpty()
+                    if (stored.isNotBlank() && companyEquals(stored, company)) {
+                        return c.getLong(0)
+                    }
+                }
+            }
             db.rawQuery(
                 "SELECT id FROM conversations WHERE account_id=? AND hr_name=? AND company='' ORDER BY last_message_at DESC LIMIT 1",
                 arrayOf(accountId.toString(), hrName),
@@ -1421,29 +1696,35 @@ class DataStore(context: Context) {
         type = runCatching { SelectorType.valueOf(c.getString(c.getColumnIndexOrThrow("selector_type"))) }
             .getOrDefault(SelectorType.TEXT),
         value = c.getString(c.getColumnIndexOrThrow("selector_value")),
+        flow = runCatching { c.getString(c.getColumnIndexOrThrow("flow")) }.getOrDefault("自定义流程")
+            .ifBlank { "自定义流程" },
     )
 
-    private fun readConversation(c: Cursor): Conversation = Conversation(
-        id = c.getLong(c.getColumnIndexOrThrow("id")),
-        accountId = c.getLong(c.getColumnIndexOrThrow("account_id")),
-        platform = Platform.fromId(c.getString(c.getColumnIndexOrThrow("platform"))),
-        hrName = c.getString(c.getColumnIndexOrThrow("hr_name")),
-        company = c.getString(c.getColumnIndexOrThrow("company")),
-        jobTitle = c.getString(c.getColumnIndexOrThrow("job_title")),
-        lastMessage = c.getString(c.getColumnIndexOrThrow("last_message")),
-        lastMessageAt = c.getLong(c.getColumnIndexOrThrow("last_message_at")),
-        unread = c.getInt(c.getColumnIndexOrThrow("unread")),
-        replyState = runCatching { ReplyState.valueOf(c.getString(c.getColumnIndexOrThrow("reply_state"))) }.getOrDefault(ReplyState.WAITING_REPLY),
-        followedOn = c.getString(c.getColumnIndexOrThrow("followed_on")),
-        followCount = c.getInt(c.getColumnIndexOrThrow("follow_count")),
-        lastFollowAt = c.getLong(c.getColumnIndexOrThrow("last_follow_at")),
-        lastInboundAt = c.getLong(c.getColumnIndexOrThrow("last_inbound_at")),
-        lastOutboundAt = c.getLong(c.getColumnIndexOrThrow("last_outbound_at")),
-        appliedAt = c.getLong(c.getColumnIndexOrThrow("applied_at")),
-        archived = c.getInt(c.getColumnIndexOrThrow("archived")) == 1,
-        labels = c.getString(c.getColumnIndexOrThrow("labels")),
-        salary = c.getString(c.getColumnIndexOrThrow("salary")),
-    )
+    private fun readConversation(c: Cursor): Conversation {
+        val excludedIdx = c.getColumnIndex("followup_excluded")
+        return Conversation(
+            id = c.getLong(c.getColumnIndexOrThrow("id")),
+            accountId = c.getLong(c.getColumnIndexOrThrow("account_id")),
+            platform = Platform.fromId(c.getString(c.getColumnIndexOrThrow("platform"))),
+            hrName = c.getString(c.getColumnIndexOrThrow("hr_name")),
+            company = c.getString(c.getColumnIndexOrThrow("company")),
+            jobTitle = c.getString(c.getColumnIndexOrThrow("job_title")),
+            lastMessage = c.getString(c.getColumnIndexOrThrow("last_message")),
+            lastMessageAt = c.getLong(c.getColumnIndexOrThrow("last_message_at")),
+            unread = c.getInt(c.getColumnIndexOrThrow("unread")),
+            replyState = runCatching { ReplyState.valueOf(c.getString(c.getColumnIndexOrThrow("reply_state"))) }.getOrDefault(ReplyState.WAITING_REPLY),
+            followedOn = c.getString(c.getColumnIndexOrThrow("followed_on")),
+            followCount = c.getInt(c.getColumnIndexOrThrow("follow_count")),
+            lastFollowAt = c.getLong(c.getColumnIndexOrThrow("last_follow_at")),
+            lastInboundAt = c.getLong(c.getColumnIndexOrThrow("last_inbound_at")),
+            lastOutboundAt = c.getLong(c.getColumnIndexOrThrow("last_outbound_at")),
+            appliedAt = c.getLong(c.getColumnIndexOrThrow("applied_at")),
+            archived = c.getInt(c.getColumnIndexOrThrow("archived")) == 1,
+            followUpExcluded = excludedIdx >= 0 && c.getInt(excludedIdx) == 1,
+            labels = c.getString(c.getColumnIndexOrThrow("labels")),
+            salary = c.getString(c.getColumnIndexOrThrow("salary")),
+        )
+    }
 
     private fun readMessage(c: Cursor): Message = Message(
         id = c.getLong(c.getColumnIndexOrThrow("id")),
@@ -1489,6 +1770,7 @@ class DataStore(context: Context) {
         failed = c.getInt(c.getColumnIndexOrThrow("failed")),
         lastRunAt = c.getLong(c.getColumnIndexOrThrow("last_run_at")),
         createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
+        pinned = c.getColumnIndex("pinned").let { idx -> idx >= 0 && c.getInt(idx) == 1 },
     )
 
     private fun readFilterProfile(c: Cursor): FilterProfile = FilterProfile(

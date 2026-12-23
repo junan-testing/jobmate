@@ -30,6 +30,7 @@ import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
 import com.jobmate.app.core.JobListParser
 import com.jobmate.app.core.Platform
+import com.jobmate.app.core.splitFilterTags
 
 /**
  * BOSS直聘求职端适配器。
@@ -38,6 +39,9 @@ import com.jobmate.app.core.Platform
 class BossAdapter : PlatformAdapter {
 
     override val platform: Platform = Platform.BOSS
+    @Volatile private var lastOpenNotFound = false
+
+    override fun lastConversationNotFound(): Boolean = lastOpenNotFound
 
     private object Sel {
         private fun list(key: String, vararg defaults: UiSelector) =
@@ -183,20 +187,19 @@ class BossAdapter : PlatformAdapter {
         add("行业", profile.industry)
         add("融资", profile.financing)
         add("BOSS活跃", profile.activeStatus)
-        profile.extra.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }
-            .forEach { add("福利待遇", it) }
-        profile.extraTags.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }
-            .forEach { add("", it) }
+        splitFilterTags(profile.extra).forEach { add("福利待遇", it) }
+        splitFilterTags(profile.extraTags).forEach { add("", it) }
         if (fields.isEmpty()) return warnings
 
         // 真机确认：filterBarRightTabView 是右侧“职位”分类入口，不是筛选；必须按文字“筛选”进入筛选页
-        val entry = listOf(UiSelector(text = "筛选"))
+        val entry = automationSelectorList(Platform.BOSS, "boss.filter_entry", UiSelector(text = "筛选"))
         if (!driver.waitAndClick(entry, 2500)) throw AutomationException("BOSS直聘：未找到筛选入口")
-        driver.waitAny(listOf(UiSelector(text = "清除"), UiSelector(text = "确定")), 5000)
+        val clearSel = automationSelector(Platform.BOSS, "boss.filter_clear", UiSelector(text = "清除"))
+        driver.waitAny(listOf(clearSel, UiSelector(text = "确定")), 5000)
         driver.sleep(400)
         // 清空上次筛选，确保与任务方案一致
-        if (driver.exists(UiSelector(text = "清除"))) {
-            driver.click(UiSelector(text = "清除"))
+        if (driver.exists(clearSel)) {
+            driver.click(clearSel)
             driver.sleep(500)
         }
         for ((section, value) in fields) {
@@ -208,7 +211,8 @@ class BossAdapter : PlatformAdapter {
                 warnings.add("${section.ifBlank { "标签" }}=$value")
             }
         }
-        val confirm = listOf(
+        val confirm = automationSelectorList(
+            Platform.BOSS, "boss.filter_confirm",
             UiSelector(resId = "com.hpbr.bosszhipin:id/tv_confirm"),
             UiSelector(text = "确定"),
         )
@@ -222,7 +226,13 @@ class BossAdapter : PlatformAdapter {
 
     override suspend fun scanJobs(driver: UiDriver): List<JobCard> {
         // 优先使用逆向确认的 resource-id
-        val titles = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_position_name"), 50)
+        val titles = driver.findElements(
+            automationSelector(
+                Platform.BOSS, "boss.position_title",
+                UiSelector(resId = "com.hpbr.bosszhipin:id/tv_position_name"),
+            ),
+            50,
+        )
         if (titles.isNotEmpty()) {
             val salaries = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_salary_statue"), 50)
             val companies = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_company_name"), 50)
@@ -314,22 +324,91 @@ class BossAdapter : PlatformAdapter {
         if (greeting.isNotBlank()) {
             greetingSent = driver.sendChatMessage(greeting, Sel.send, 0.92f to 0.62f)
         }
-        // 聊天页 → 职位详情 → 搜索结果列表：按职位卡片标记逐级返回，避免固定两次返回越过列表导致重新搜索
-        driver.pressBack()
-        driver.sleep(550)
-        var returnGuard = 0
-        while (returnGuard < 4 &&
-            driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_position_name"), 1).isEmpty()) {
-            driver.pressBack()
-            driver.sleep(500)
-            returnGuard++
-        }
+        // 打招呼后必须验证已经真正回到职位列表（含底部“职位”标签）；
+        // 输入法、发送提示或弹窗可能吃掉返回键，不能按固定次数返回后就当作已退出聊天页。
+        driver.sleep(250)
+        val leftChat = exitChatToJobList(driver)
         return ApplyResult(
             outcome = ApplyOutcome.APPLIED,
             hrName = hrName,
             greetingSent = greetingSent,
-            message = if (greetingSent) "" else "已投递，打招呼发送未确认",
+            message = when {
+                !leftChat && greetingSent -> "已投递，但未能自动返回职位列表"
+                !leftChat -> "已投递，打招呼发送未确认，且未能自动返回职位列表"
+                !greetingSent -> "已投递，打招呼发送未确认"
+                else -> ""
+            },
         )
+    }
+
+    /** 聊天页输入框在屏幕下半部；职位页顶部搜索框也是 EditText，不能按 EditText 直接判定聊天页。 */
+    private suspend fun isChatPage(driver: UiDriver): Boolean {
+        if (driver.exists(Sel.chatInputId)) return true
+        val h = driver.screenHeight().coerceAtLeast(1)
+        return driver.findElements(editTextSelector(), 6)
+            .any { it.centerY > h * 55 / 100 }
+    }
+
+    private suspend fun onJobList(driver: UiDriver): Boolean {
+        val hasJobsTab = driver.findElements(UiSelector(text = "职位"), 1).isNotEmpty() ||
+            driver.exists(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_tab_1"))
+        if (!hasJobsTab) return false
+        // 聊天页、消息页或职位详情页不能算职位列表
+        if (isChatPage(driver)) return false
+        if (driver.exists(UiSelector(text = "立即沟通")) ||
+            driver.exists(UiSelector(text = "继续沟通")) ||
+            driver.exists(UiSelector(text = "已沟通"))
+        ) return false
+        return driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_position_name"), 1).isNotEmpty() ||
+            driver.exists(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_salary_statue")) ||
+            driver.exists(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_company_name")) ||
+            driver.exists(UiSelector(text = "推荐")) ||
+            driver.exists(UiSelector(text = "最新")) ||
+            driver.exists(UiSelector(text = "附近"))
+    }
+
+    private suspend fun waitForJobList(driver: UiDriver, timeoutMs: Long): Boolean {
+        var waited = 0L
+        while (waited < timeoutMs) {
+            if (onJobList(driver)) return true
+            driver.sleep(180)
+            waited += 180
+        }
+        return onJobList(driver)
+    }
+
+    private suspend fun exitChatToJobList(driver: UiDriver): Boolean {
+        var guard = 0
+        while (guard < 10) {
+            if (driver.currentPackage() != platform.packageName) {
+                driver.launchApp(platform.packageName)
+                driver.waitForPackage(platform.packageName, 6000)
+                driver.sleep(700)
+            }
+            if (waitForJobList(driver, 500)) return true
+            val inChat = isChatPage(driver)
+            val inDetail = driver.exists(UiSelector(text = "立即沟通")) ||
+                driver.exists(UiSelector(text = "继续沟通")) ||
+                driver.exists(UiSelector(text = "已沟通"))
+            val mainTabs = driver.findElements(UiSelector(text = "职位"), 1).isNotEmpty() ||
+                driver.exists(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_tab_1"))
+            if (mainTabs && !inChat && !inDetail) {
+                // 已经回到主界面：直接点底部「职位」回职位页，避免继续按返回把应用退出去
+                if (waitForJobList(driver, 1800)) return true
+                driver.clickAny(Sel.tabJobs, 1500)
+                driver.sleep(700)
+                if (waitForJobList(driver, 2500)) return true
+                break
+            }
+            driver.pressBack()
+            driver.sleep(500)
+            guard++
+            if (waitForJobList(driver, 1500)) return true
+        }
+        if (waitForJobList(driver, 1000)) return true
+        // 兜底离开聊天页：切到职位页签（可能回到推荐列表，由引擎后续重新搜索）
+        recoverToJobList(driver)
+        return waitForJobList(driver, 2000)
     }
 
     override suspend fun recoverToJobList(driver: UiDriver): Boolean {
@@ -340,7 +419,7 @@ class BossAdapter : PlatformAdapter {
         }
         var backs = 0
         while (backs < 6) {
-            val inChat = driver.exists(editTextSelector()) || driver.exists(Sel.chatInputId)
+            val inChat = isChatPage(driver)
             val inDetail = driver.exists(UiSelector(text = "立即沟通")) ||
                 driver.exists(UiSelector(text = "继续沟通")) ||
                 driver.exists(UiSelector(text = "已沟通"))
@@ -390,9 +469,15 @@ class BossAdapter : PlatformAdapter {
         }
 
         suspend fun parseVisible(): List<ScannedConversation> {
+            val elements = driver.allElements()
+            // 当前版本每条会话是一个完整文本节点（姓名 · 公司 | 职位 · 薪资 · 状态 · 预览），
+            // 优先按整行解析，避免按纵坐标拼字段时把相邻行的公司错配给另一个 HR。
+            val mergedLines = ConversationListParser.parseMergedTexts(elements.map { it.text })
+            if (mergedLines.isNotEmpty()) {
+                return mergedLines.distinctBy { it.hrName + "|" + it.company }
+            }
             val rows = driver.listRows()
             val fromRows = ConversationListParser.parseRows(rows)
-            val elements = driver.allElements()
             // BOSS 消息页的无障碍节点把每行拆成多个字段（姓名/公司|职位/薪资/时间/状态/预览各占一个节点），
             // 按屏幕纵坐标把节点聚成“行”再解析。
             val grouped = ArrayList<List<String>>()
@@ -411,9 +496,7 @@ class BossAdapter : PlatformAdapter {
             }
             if (current.isNotEmpty()) grouped.add(current)
             val fromFields = ConversationListParser.parseBossFieldRows(grouped)
-            // 兼容整段合并文案（“… · 公司 | 职位 · 薪资 · [已读] · 预览”）
-            val merged = ConversationListParser.parseMergedTexts(elements.map { it.text })
-            return (fromFields + fromRows + merged).distinctBy { it.hrName + "|" + it.company }
+            return (fromFields + fromRows).distinctBy { it.hrName + "|" + it.company }
         }
 
         // 只同步聊天列表的「全部」分类，不切换其他分类
@@ -492,41 +575,91 @@ class BossAdapter : PlatformAdapter {
     }
 
     override suspend fun openConversation(driver: UiDriver, conv: Conversation): Boolean {
+        lastOpenNotFound = false
         driver.launchApp(platform.packageName)
         driver.waitForPackage(platform.packageName, 8000)
-        driver.sleep(1100)
+        driver.sleep(900)
+        // 退出当前聊天/搜索结果页，回到带底部标签的主页面
+        var guard = 0
+        while (guard < 6 && driver.findElements(UiSelector(text = "职位"), 1).isEmpty()) {
+            driver.pressBack()
+            driver.sleep(450)
+            guard++
+            if (driver.currentPackage() != platform.packageName) {
+                driver.launchApp(platform.packageName)
+                driver.waitForPackage(platform.packageName, 8000)
+                driver.sleep(700)
+            }
+        }
         if (!driver.waitAndClick(Sel.tabMsgs, 9000)) return false
         driver.sleep(800)
-        // 确保在「全部」分类里查找会话
-        if (driver.waitAndClick(listOf(UiSelector(text = "全部")), 1200)) driver.sleep(500)
-        // 消息列表加载可能较慢：先轮询等待名字出现，再滚动查找
-        var found: UiElement? = null
-        var waitTries = 0
-        while (found == null && waitTries < 12) {
-            found = findConversationElement(driver, conv)
-            if (found == null) { driver.sleep(350); waitTries++ }
+        // 不点击任何分类标签：先回到列表顶部露出搜索框，再用消息页自带搜索查找
+        // 当前会话可能停在很靠下的位置（会话多时页面很长），必须一直回到列表顶部再重新查找
+        var previousSignature = ""
+        var topTries = 0
+        while (topTries < 40) {
+            val signature = driver.allElements().filter { it.text.isNotBlank() }
+                .map { it.text }.sorted().joinToString("\n")
+            if (signature == previousSignature) break
+            previousSignature = signature
+            if (!driver.scrollBackward()) break
+            driver.sleep(200)
+            topTries++
         }
+        val name = conv.hrName.trim()
+        if (name.isEmpty()) return false
+        // 1. 先打开搜索框并搜索 HR 姓名
+        var searchEntry = driver.findElements(UiSelector(className = "EditText"), 6).firstOrNull()
+        if (searchEntry == null) {
+            // 搜索入口不是 EditText 时，轻点聊天页顶部搜索区域打开搜索页
+            driver.tapAtFraction(0.5f, 0.095f)
+            driver.sleep(700)
+            searchEntry = driver.findElements(UiSelector(className = "EditText"), 6).firstOrNull()
+        }
+        if (searchEntry == null) return false
+        if (!driver.clickElement(searchEntry)) return false
+        driver.sleep(650)
+        val searchInput = driver.findElements(UiSelector(className = "EditText"), 6).firstOrNull()
+            ?: return false
+        var typed = driver.typeElement(searchInput, name, submit = true)
+        if (!typed) {
+            val again = driver.findElements(UiSelector(className = "EditText"), 6).firstOrNull()
+                ?: return false
+            typed = driver.typeElement(again, name, submit = true)
+        }
+        if (!typed) return false
+        driver.sleep(900)
+        // 2. 搜索 HR 姓名后，必须再核对公司名称一致才进入会话，避免同名 HR 错配
+        val companyKey = conv.company.trim().removeSuffix("...").removeSuffix("…").take(6)
+        var result: UiElement? = null
         var tries = 0
-        while (found == null && tries < 5) {
-            if (!driver.scrollForward()) break
-            driver.sleep(500)
-            found = findConversationElement(driver, conv)
-            tries++
+        while (result == null && tries < 8) {
+            val candidates = driver.findElements(UiSelector(textContains = name), 20)
+                .filter { el ->
+                    val cls = el.className.orEmpty()
+                    !cls.contains("EditText") &&
+                        (el.text.contains(name) || el.desc.contains(name))
+                }
+            result = if (companyKey.length >= 2) {
+                candidates.firstOrNull { el ->
+                    el.text.contains(companyKey) || el.desc.contains(companyKey)
+                }
+            } else {
+                candidates.firstOrNull()
+            }
+            if (result == null) {
+                driver.sleep(400)
+                tries++
+            }
         }
-        if (found == null) {
-            // 回到顶部再试一次
-            repeat(4) { driver.scrollBackward(); driver.sleep(250) }
-            found = findConversationElement(driver, conv)
+        if (result == null) {
+            lastOpenNotFound = true
+            return false
         }
-        if (found == null) return false
-        if (!driver.clickElement(found)) return false
+        if (!driver.clickElement(result)) return false
         driver.sleep(1000)
         return driver.waitAny(listOf(Sel.chatInputId, editTextSelector()), 4500)
     }
-
-    private suspend fun findConversationElement(driver: UiDriver, conv: Conversation) =
-        driver.findElements(UiSelector(text = conv.hrName), 3).firstOrNull()
-            ?: driver.findElements(UiSelector(textContains = conv.hrName), 3).firstOrNull()
 
     override suspend fun sendText(driver: UiDriver, conv: Conversation, text: String): Boolean =
         driver.sendChatMessage(text, Sel.send, 0.92f to 0.62f)

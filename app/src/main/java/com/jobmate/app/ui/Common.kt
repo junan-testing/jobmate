@@ -2,6 +2,7 @@ package com.jobmate.app.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import com.jobmate.app.JobMateApp
@@ -37,3 +38,8 @@ fun Context.launchPackage(packageName: String): Boolean {
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     return runCatching { startActivity(intent) }.isSuccess
 }
+
+fun Context.openUrl(url: String): Boolean =
+    runCatching {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess

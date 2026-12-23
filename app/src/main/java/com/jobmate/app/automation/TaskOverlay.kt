@@ -70,10 +70,14 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
     private var collapsed = true
     private var syncShowing = false
     private var operationShowing = false
+    private var operationStopping = false
+    private var operationDismissed = false
+    private var exitLabel: TextView? = null
 
     private var lastTaskId = 0L
     private var selectedTaskId = 0L
     private var dismissedTaskId = 0L
+    private var resumePending = false
     private val actionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val handler = Handler(Looper.getMainLooper())
@@ -125,6 +129,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         val runningTask = state.running && state.taskId > 0L
         // 追聊、手动发送、检测/切换账号等所有会操作招聘 App 的功能都显示悬浮窗
         if (state.running && !runningTask) {
+            if (operationDismissed) return
             operationShowing = true
             showOperation(state.label, state.step)
             return
@@ -133,6 +138,8 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             operationShowing = false
             stopSyncBarAnimator()
         }
+        operationStopping = false
+        operationDismissed = false
         if (runningTask) {
             lastTaskId = state.taskId
             dismissedTaskId = 0L
@@ -153,6 +160,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
 
     private fun show(running: Boolean, task: Task?, step: String) {
         ensureView()
+        if (running) resumePending = false
         val root = container ?: return
         val p = params ?: return
         if (!added) {
@@ -174,6 +182,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         mainRowField?.visibility = View.VISIBLE
         syncRowField?.visibility = if (running) View.GONE else View.VISIBLE
         exitRowField?.visibility = if (task != null) View.VISIBLE else View.GONE
+        exitLabel?.text = "退出当前任务"
         syncBtn?.text = "同步消息"
         refreshTaskList()
         updateMainActionLabel()
@@ -311,7 +320,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             layoutParams = LinearLayout.LayoutParams(panelWidth, LinearLayout.LayoutParams.WRAP_CONTENT)
             setPadding(px(14), px(12), px(14), px(12))
             background = GradientDrawable().apply {
-                setColor(Color.argb(228, 250, 252, 255))
+                setColor(Color.rgb(250, 252, 255))
                 cornerRadius = px(22).toFloat()
                 setStroke(px(1), Color.argb(110, 255, 255, 255))
             }
@@ -461,6 +470,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         exitRow.addView(divider2)
         exitRow.addView(exitText, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        exitLabel = exitText
         exitRowField = exitRow
 
         card.addView(headerWrap, LinearLayout.LayoutParams(
@@ -697,6 +707,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         mainRowField?.visibility = View.GONE
         syncRowField?.visibility = View.VISIBLE
         exitRowField?.visibility = View.VISIBLE
+        exitLabel?.text = "退出同步"
         syncBtn?.text = "暂停同步"
         refreshTaskList()
         startSyncBarAnimation()
@@ -728,11 +739,21 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         }
         titleView?.text = "海投助手 · ${label.ifBlank { "操作中" }}"
         progressText?.text = label.ifBlank { "正在操作招聘 App" }
-        stepText?.text = step.ifBlank { "正在操作招聘 App…" }
+        val followUp = label == "定时追聊"
+        stepText?.text = when {
+            followUp && operationStopping -> "正在停止追聊…"
+            else -> step.ifBlank { "正在操作招聘 App…" }
+        }
         taskSectionField?.visibility = View.GONE
-        mainRowField?.visibility = View.GONE
+        mainRowField?.visibility = if (followUp) View.VISIBLE else View.GONE
+        if (followUp) {
+            mainBtn?.text = if (operationStopping) "正在停止…" else "暂停追聊"
+            mainBtn?.isEnabled = !operationStopping
+            mainBtn?.alpha = if (operationStopping) 0.5f else 1f
+        }
         syncRowField?.visibility = View.GONE
-        exitRowField?.visibility = View.GONE
+        exitRowField?.visibility = if (followUp) View.VISIBLE else View.GONE
+        exitLabel?.text = "退出追聊"
         refreshTaskList()
         startSyncBarAnimation()
         root.post {
@@ -771,6 +792,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         }
         logo?.clearColorFilter()
         bubble?.alpha = config.bubbleAlpha ?: 1f
+        panel?.alpha = config.panelAlpha ?: 1f
         glow?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor((bubbleBg and 0x00FFFFFF) or (110 shl 24))
@@ -855,6 +877,12 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
     }
 
     private fun updateMainActionLabel() {
+        if (resumePending) {
+            mainBtn?.text = "正在继续…"
+            mainBtn?.isEnabled = false
+            mainBtn?.alpha = 0.5f
+            return
+        }
         val state = app.engine.state.value
         if (state.running && state.taskId > 0L) {
             mainBtn?.text = "暂停"
@@ -892,6 +920,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         mainRowField?.visibility = View.VISIBLE
         syncRowField?.visibility = View.VISIBLE
         exitRowField?.visibility = if (task != null) View.VISIBLE else View.GONE
+        exitLabel?.text = "退出当前任务"
         syncBtn?.text = "同步消息"
         if (task != null) {
             val executed = task.executed
@@ -920,6 +949,8 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
     }
 
     private fun onMainClick() {
+        // 点击继续后，在引擎真正进入运行态前忽略重复点击，避免第二次点击被当成“暂停”
+        if (resumePending) return
         if (SyncProgressBus.state.value.running) {
             app.engine.cancelSync()
             stepText?.text = "正在暂停消息同步…"
@@ -932,7 +963,17 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             scheduleAutoCollapse()
             return
         }
-        if (state.running) return
+        if (state.running && state.taskId <= 0L) {
+            if (state.label == "定时追聊") {
+                operationStopping = true
+                app.engine.stopCurrent()
+                mainBtn?.text = "正在停止…"
+                mainBtn?.isEnabled = false
+                mainBtn?.alpha = 0.5f
+                stepText?.text = "正在暂停追聊…"
+            }
+            return
+        }
         val data = app.store.data.value
         val candidate = data.tasks.firstOrNull {
             it.id == selectedTaskId &&
@@ -942,10 +983,21 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             data.account(task.accountId)?.enabled == true && (task.maxTotal <= 0 || task.executed < task.maxTotal)
         } ?: data.tasks.firstOrNull { task -> data.account(task.accountId)?.enabled == true }
         if (candidate != null) {
+            if (resumePending) return
+            resumePending = true
             selectedTaskId = candidate.id
             lastTaskId = candidate.id
             dismissedTaskId = 0L
+            mainBtn?.text = "正在继续…"
+            mainBtn?.isEnabled = false
+            mainBtn?.alpha = 0.5f
             app.engine.startTask(candidate.id)
+            handler.postDelayed({
+                if (resumePending) {
+                    resumePending = false
+                    updateMainActionLabel()
+                }
+            }, 6_500)
         } else {
             stepText?.text = "暂无可用任务，请先在应用内新建任务"
         }
@@ -973,6 +1025,17 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             app.engine.cancelSync()
             lastTaskId = 0L
             dismissedTaskId = 0L
+            collapse()
+            showIdle(app.store.data.value)
+            return
+        }
+        val state = app.engine.state.value
+        if (state.running && state.taskId <= 0L) {
+            if (state.label == "定时追聊") {
+                operationStopping = true
+                operationDismissed = true
+                app.engine.stopCurrent()
+            }
             collapse()
             showIdle(app.store.data.value)
             return

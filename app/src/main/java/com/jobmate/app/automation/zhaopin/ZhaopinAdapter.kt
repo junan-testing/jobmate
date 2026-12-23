@@ -29,6 +29,8 @@ import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
 import com.jobmate.app.core.JobListParser
 import com.jobmate.app.core.sanitizeJobText
+import com.jobmate.app.core.sanitizeCompanyName
+import com.jobmate.app.core.splitFilterTags
 import com.jobmate.app.core.Platform
 
 /**
@@ -39,6 +41,9 @@ import com.jobmate.app.core.Platform
 class ZhaopinAdapter : PlatformAdapter {
 
     override val platform: Platform = Platform.ZHAOPIN
+    @Volatile private var lastOpenNotFound = false
+
+    override fun lastConversationNotFound(): Boolean = lastOpenNotFound
 
     private object Sel {
         private fun list(key: String, vararg defaults: UiSelector) =
@@ -157,8 +162,7 @@ class ZhaopinAdapter : PlatformAdapter {
         }
         add("热门筛选", profile.hotFilter)
         add("薪资", profile.salaryLabel.ifBlank { profile.salaryText() })
-        profile.extra.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }
-            .forEach { add("职位福利", it) }
+        splitFilterTags(profile.extra).forEach { add("职位福利", it) }
         add("学历", profile.education)
         add("发布日期", profile.publishDate)
         add("经验", profile.experience)
@@ -167,8 +171,7 @@ class ZhaopinAdapter : PlatformAdapter {
         add("融资阶段", profile.financing)
         add("公司规模", profile.companySize)
         add("工作性质", profile.jobType)
-        profile.extraTags.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }
-            .forEach { fields.add(Field("", it)) }
+        splitFilterTags(profile.extraTags).forEach { fields.add(Field("", it)) }
         if (fields.isEmpty() && profile.city.isBlank()) return emptyList()
         val warnings = ArrayList<String>()
 
@@ -193,15 +196,17 @@ class ZhaopinAdapter : PlatformAdapter {
         if (fields.isEmpty()) return warnings
 
         // 2. 打开筛选页（全屏筛选：左侧分类 + 右侧选项 + 底部 清空/确定）
-        val entry = listOf(
+        val entry = automationSelectorList(
+            Platform.ZHAOPIN, "zhaopin.filter_entry",
             UiSelector(resId = "com.zhaopin.social:id/tv_filter"),
             UiSelector(text = "筛选"),
         )
         if (!driver.waitAndClick(entry, 2500)) throw AutomationException("智联招聘：未找到筛选入口")
         driver.sleep(900)
         // 清空上次筛选，确保与任务方案一致
-        if (driver.exists(UiSelector(text = "清空"))) {
-            driver.click(UiSelector(text = "清空"))
+        val clearSel = automationSelector(Platform.ZHAOPIN, "zhaopin.filter_clear", UiSelector(text = "清空"))
+        if (driver.exists(clearSel)) {
+            driver.click(clearSel)
             driver.sleep(400)
         }
 
@@ -215,7 +220,8 @@ class ZhaopinAdapter : PlatformAdapter {
                 warnings.add("${field.section.ifBlank { "标签" }}=${field.value}")
             }
         }
-        val confirm = listOf(
+        val confirm = automationSelectorList(
+            Platform.ZHAOPIN, "zhaopin.filter_confirm",
             UiSelector(resId = "com.zhaopin.social:id/tv_kongDouble_search_filter_confirm"),
             UiSelector(text = "确定"),
             UiSelector(text = "完成"),
@@ -291,8 +297,16 @@ class ZhaopinAdapter : PlatformAdapter {
             if (driver.waitAny(listOf(Sel.chatInputId, editTextSelector()), 3000)) {
                 hrName = driver.readTopName()
                 if (greeting.isNotBlank()) greetingSent = driver.sendChatMessage(greeting, Sel.send, preferPaste = false)
-                driver.pressBack()
-                driver.sleep(500)
+                // 发送后键盘/提示可能先吃掉返回键，确认真的离开聊天页后再退出职位详情
+                var chatBacks = 0
+                while (chatBacks < 8 &&
+                    (driver.exists(Sel.chatInputId) ||
+                        driver.findElements(editTextSelector(), 4)
+                            .any { it.centerY > driver.screenHeight() * 55 / 100 })) {
+                    driver.pressBack()
+                    driver.sleep(450)
+                    chatBacks++
+                }
             }
         }
         driver.pressBack()
@@ -473,7 +487,7 @@ class ZhaopinAdapter : PlatformAdapter {
                         .orEmpty()
                     ScannedConversation(
                         hrName = hr,
-                        company = subCompany,
+                        company = sanitizeCompanyName(subCompany),
                         jobTitle = subJob,
                         preview = preview,
                         unread = unread,
@@ -564,11 +578,40 @@ class ZhaopinAdapter : PlatformAdapter {
     }
 
     override suspend fun openConversation(driver: UiDriver, conv: Conversation): Boolean {
+        lastOpenNotFound = false
         driver.launchApp(platform.packageName)
         driver.waitForPackage(platform.packageName, 8000)
         driver.sleep(1100)
         if (!driver.waitAndClick(Sel.tabMsgs, 9000)) return false
         driver.sleep(800)
+        // 追聊/发消息固定只在消息页「全部」分类下查找会话，不切换其他分类
+        var allSelected = false
+        val allCategory = automationSelectorList(
+            Platform.ZHAOPIN, "zhaopin.all_category",
+            UiSelector(text = "全部"),
+            UiSelector(textStartsWith = "全部"),
+        )
+        for (attempt in 0 until 4) {
+            val candidate = driver.findElements(allCategory.first(), 20) +
+                driver.findElements(allCategory.last(), 20)
+            val pick = candidate.distinctBy { it.left to it.top }.filter { el ->
+                el.centerY < driver.screenHeight() * 45 / 100 && !el.text.contains("平台")
+            }.minWithOrNull(compareBy({ it.centerY }, { it.centerX }))
+            if (pick != null) {
+                val clicked = driver.clickElement(pick)
+                driver.sleep(600)
+                if (clicked) {
+                    allSelected = true
+                    break
+                }
+            }
+            driver.sleep(350)
+        }
+        if (!allSelected) return false
+        repeat(4) {
+            driver.swipeVertical(up = false)
+            driver.sleep(150)
+        }
         suspend fun findConv(): UiElement? =
             driver.findElements(UiSelector(text = conv.hrName), 3).firstOrNull()
                 ?: driver.findElements(UiSelector(textContains = conv.hrName), 3).firstOrNull()
@@ -580,17 +623,16 @@ class ZhaopinAdapter : PlatformAdapter {
             waitTries++
         }
         var tries = 0
-        while (found == null && tries < 5) {
-            if (!driver.scrollForward()) break
-            driver.sleep(500)
+        while (found == null && tries < 20) {
+            if (!driver.swipeVertical(up = true)) break
+            driver.sleep(450)
             found = findConv()
             tries++
         }
         if (found == null) {
-            repeat(4) { driver.scrollBackward(); driver.sleep(250) }
-            found = findConv()
+            lastOpenNotFound = true
+            return false
         }
-        if (found == null) return false
         if (!driver.clickElement(found)) return false
         driver.sleep(1000)
         return driver.waitAny(listOf(editTextSelector()), 4500)

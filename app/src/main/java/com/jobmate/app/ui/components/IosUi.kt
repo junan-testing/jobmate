@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -61,6 +62,33 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.jobmate.app.ui.theme.Ios
+import com.jobmate.app.core.AppIconStyle
+import com.jobmate.app.ui.theme.LocalAppIconStyle
+
+/** 按“功能图标”风格渲染图标：扁平双色 / 极简几何 / 玻璃渐变。 */
+@Composable
+fun StyledFeatureIcon(icon: ImageVector, tint: Color? = null, modifier: Modifier = Modifier) {
+    val colors = Ios.colors
+    val style = LocalAppIconStyle.current
+    val color = tint ?: colors.blue
+    when (style) {
+        AppIconStyle.MINIMAL_GEOMETRIC -> Icon(
+            icon,
+            contentDescription = null,
+            tint = if (tint != null) color.copy(alpha = 0.88f) else colors.text.copy(alpha = 0.8f),
+            modifier = modifier,
+        )
+        AppIconStyle.GLASS_GRADIENT -> Box(
+            Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
+                .background(Brush.verticalGradient(listOf(color.copy(alpha = 0.26f), color.copy(alpha = 0.06f))))
+                .border(0.8.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        }
+        else -> Icon(icon, contentDescription = null, tint = color, modifier = modifier)
+    }
+}
 
 // ---------------------------------------------------------------------------
 // 标题 / 导航
@@ -179,12 +207,7 @@ fun IosRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint ?: colors.blue,
-                modifier = Modifier.size(22.dp),
-            )
+            StyledFeatureIcon(icon = icon, tint = iconTint, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -443,14 +466,32 @@ fun IosField(
 }
 
 @Composable
-fun IosStat(label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
-    Column(
+fun IosStat(
+    label: String,
+    value: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
         modifier = modifier.clip(RoundedCornerShape(16.dp)).background(Ios.colors.card)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(value, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = tint, letterSpacing = (-0.5).sp, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 13.sp, color = Ios.colors.secondary)
+        Column(Modifier.weight(1f)) {
+            Text(value, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = tint, letterSpacing = (-0.5).sp, maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Text(label, fontSize = 13.sp, color = Ios.colors.secondary)
+        }
+        if (onClick != null) {
+            Icon(
+                Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Ios.colors.secondary.copy(alpha = 0.45f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -590,15 +631,34 @@ fun IosTabBar(
                 tabs.forEach { tab ->
                     val selected = tab.key == selectedKey
                     val tint = if (selected) colors.blue else colors.secondary
+                    val iconStyle = LocalAppIconStyle.current
+                    val container = when (iconStyle) {
+                        AppIconStyle.FLAT_DUAL -> Modifier
+                            .background(if (selected) colors.blue.copy(alpha = 0.12f) else Color.Transparent)
+                        AppIconStyle.MINIMAL_GEOMETRIC -> Modifier
+                        AppIconStyle.GLASS_GRADIENT -> if (selected) {
+                            Modifier
+                                .background(
+                                    Brush.verticalGradient(listOf(colors.blue.copy(alpha = 0.28f), colors.blue.copy(alpha = 0.08f))),
+                                    RoundedCornerShape(22.dp),
+                                )
+                                .border(0.6.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
+                        } else Modifier
+                    }
+                    val iconTint = if (iconStyle == AppIconStyle.MINIMAL_GEOMETRIC) {
+                        if (selected) colors.blue else colors.text.copy(alpha = 0.65f)
+                    } else {
+                        tint
+                    }
                     Column(
                         Modifier.weight(1f).height(48.dp)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(if (selected) colors.blue.copy(alpha = 0.12f) else Color.Transparent)
+                            .then(container)
                             .clickable { onSelect(tab.key) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(tab.icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(23.dp))
+                        Icon(tab.icon, contentDescription = tab.label, tint = iconTint, modifier = Modifier.size(23.dp))
                         Spacer(Modifier.height(1.dp))
                         Text(tab.label, fontSize = 10.sp, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                     }

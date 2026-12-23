@@ -2,10 +2,13 @@ package com.jobmate.app.ui.theme
 
 import com.jobmate.app.core.AppThemeConfig
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,11 +16,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.jobmate.app.core.AppIconStyle
+import com.jobmate.app.core.AppThemeMode
 
 /**
  * iOS 风格配色与排版，取值参照 dickwu/apple-design-skill 的 tokens.md：
@@ -91,6 +97,7 @@ val DarkIosColors = IosColors(
 )
 
 val LocalIosColors = staticCompositionLocalOf { LightIosColors }
+val LocalAppIconStyle = staticCompositionLocalOf { AppIconStyle.FLAT_DUAL }
 
 object Ios {
     val colors: IosColors
@@ -112,16 +119,51 @@ val IosTypography = Typography(
 
 @Composable
 fun JobMateTheme(themeConfig: AppThemeConfig = AppThemeConfig(), content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val themeMode = AppThemeMode.entries.firstOrNull { it.key == themeConfig.themeMode } ?: AppThemeMode.SYSTEM
+    val dark = when (themeMode) {
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+        AppThemeMode.SYSTEM -> systemDark
+    }
     val baseColors = if (dark) DarkIosColors else LightIosColors
-    val colors = baseColors.copy(
-        blue = themeConfig.primary?.let { Color(it) } ?: baseColors.blue,
-        accentFill = themeConfig.primary?.let { Color(it) } ?: baseColors.accentFill,
-        accentText = themeConfig.primary?.let { Color(it) } ?: baseColors.accentText,
-        fill = themeConfig.unselected?.let { Color(it) } ?: baseColors.fill,
-        inputBackground = themeConfig.inputBackground?.let { Color(it) } ?: baseColors.inputBackground,
-        hintBackground = themeConfig.hintBackground?.let { Color(it) } ?: baseColors.hintBackground,
+    val dynamicScheme = if (themeConfig.followWallpaper && Build.VERSION.SDK_INT >= 31) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        null
+    }
+    var colors = baseColors
+    if (dynamicScheme != null) {
+        colors = colors.copy(
+            bg = dynamicScheme.background,
+            card = dynamicScheme.surface,
+            text = dynamicScheme.onBackground,
+            secondary = dynamicScheme.onSurfaceVariant,
+            separator = dynamicScheme.outlineVariant,
+            fill = dynamicScheme.surfaceVariant,
+            blue = dynamicScheme.primary,
+            accentFill = dynamicScheme.primary,
+            accentText = dynamicScheme.primary,
+            inputBackground = dynamicScheme.surface,
+        )
+    }
+    // 跟随壁纸开启时使用系统动态取色；否则使用用户选择的预设/自定义主题色
+    val primaryOverride = if (themeConfig.followWallpaper && dynamicScheme != null) {
+        null
+    } else {
+        themeConfig.primary?.let { Color(it) }
+    }
+    colors = colors.copy(
+        blue = primaryOverride ?: colors.blue,
+        accentFill = primaryOverride ?: colors.accentFill,
+        accentText = primaryOverride ?: colors.accentText,
+        fill = themeConfig.unselected?.let { Color(it) } ?: colors.fill,
+        inputBackground = themeConfig.inputBackground?.let { Color(it) } ?: colors.inputBackground,
+        hintBackground = themeConfig.hintBackground?.let { Color(it) } ?: colors.hintBackground,
     )
+    val iconStyle = AppIconStyle.entries.firstOrNull { it.key == themeConfig.iconStyle }
+        ?: AppIconStyle.FLAT_DUAL
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -144,7 +186,10 @@ fun JobMateTheme(themeConfig: AppThemeConfig = AppThemeConfig(), content: @Compo
             surface = colors.card, onSurface = colors.text, onBackground = colors.text,
         )
     }
-    CompositionLocalProvider(LocalIosColors provides colors) {
+    CompositionLocalProvider(
+        LocalIosColors provides colors,
+        LocalAppIconStyle provides iconStyle,
+    ) {
         MaterialTheme(colorScheme = scheme, typography = IosTypography, content = content)
     }
 }

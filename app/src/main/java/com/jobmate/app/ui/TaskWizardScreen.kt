@@ -64,6 +64,7 @@ import com.jobmate.app.core.LoopMath
 import com.jobmate.app.core.Task
 import com.jobmate.app.core.TaskStatus
 import com.jobmate.app.core.TemplateRenderer
+import com.jobmate.app.core.splitFilterTags
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
 import com.jobmate.app.ui.components.IosCard
@@ -402,7 +403,7 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                                     onValueChange = { extraTags = it },
                                     placeholder = "例如：白盒测试、自动化测试",
                                     label = "其他标签",
-                                    hint = "多个用逗号分隔；可不填",
+                                    hint = "支持中英文逗号、顿号或换行分隔；可不填",
                                 )
                             }
                         }
@@ -656,7 +657,7 @@ private fun WizardStepBar(step: Int) {
 private fun BenefitsChips(options: List<String>, value: String, onChange: (String) -> Unit) {
     val colors = Ios.colors
     val selected = remember(value) {
-        value.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        splitFilterTags(value).toSet()
     }
     Column {
         Text("职位福利", fontSize = 13.sp, color = colors.secondary, modifier = Modifier.padding(start = 2.dp))

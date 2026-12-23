@@ -19,6 +19,7 @@ class BossAdapterFlowTest {
     private class FakeDriver : UiDriver {
         var screen = "list"
         var detailAction = "立即沟通"
+        var ignoreBacks = 0
         val title = "Android开发工程师"
         var input = ""
         val sent = mutableListOf<String>()
@@ -35,7 +36,10 @@ class BossAdapterFlowTest {
 
         private fun rebuild() {
             elements = when (screen) {
-                "list" -> listOf(el(title, 60, 900))
+                "list" -> listOf(
+                    el(title, 60, 900, resId = "com.hpbr.bosszhipin:id/tv_position_name"),
+                    el("职位", 400, 2350, clickable = true, resId = "com.hpbr.bosszhipin:id/tv_tab_1"),
+                )
                 "result" -> listOf(
                     el("筛选", 900, 400, clickable = true, resId = "com.hpbr.bosszhipin:id/filterBarRightTabView"),
                 )
@@ -114,6 +118,10 @@ class BossAdapterFlowTest {
         }
         override suspend fun imeEnter() = false
         override suspend fun pressBack(): Boolean {
+            if (ignoreBacks > 0) {
+                ignoreBacks--
+                return true
+            }
             screen = when (screen) { "chat" -> "detail"; "detail" -> "list"; else -> "list" }
             return true
         }
@@ -213,5 +221,16 @@ class BossAdapterFlowTest {
         assertTrue(!result.greetingSent)
         assertTrue(driver.sent.isEmpty())
         assertEquals("list", driver.screen)
+    }
+
+    @Test
+    fun greetingExitSurvivesKeyboardAndPopupSwallowingBack() = runBlocking {
+        val driver = FakeDriver()
+        driver.ignoreBacks = 4 // 模拟输入法、发送提示或弹窗暂时吃掉返回键
+        val result = BossAdapter().applyAndGreet(driver, job, "您好")
+        assertEquals(ApplyOutcome.APPLIED, result.outcome)
+        assertTrue(result.greetingSent)
+        assertEquals("list", driver.screen)
+        assertEquals("", result.message)
     }
 }

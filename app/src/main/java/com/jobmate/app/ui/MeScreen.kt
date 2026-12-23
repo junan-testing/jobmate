@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
@@ -57,17 +58,16 @@ fun MeScreen(
     onOpenComponents: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenGuide: () -> Unit,
-    onOpenChangelog: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenAbout: () -> Unit,
     onOpenVariables: () -> Unit,
     onOpenBlacklist: () -> Unit,
+    onOpenAppliedCompanies: () -> Unit,
 ) {
     val app = rememberApp()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val colors = Ios.colors
-    val versionName = remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.0.0"
-    }
     Column(
         Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().verticalScroll(rememberScrollState()),
     ) {
@@ -145,7 +145,7 @@ fun MeScreen(
                 )
                 IosDivider(inset = 50.dp)
                 IosRow(
-                    icon = Icons.Filled.List,
+                    icon = Icons.Filled.Build,
                     title = "自动化组件",
                     subtitle = "按流程管理自动化组件的定位",
                     showChevron = true,
@@ -161,12 +161,12 @@ fun MeScreen(
                 )
             }
 
-            SectionHeader("外观")
+            SectionHeader("主题")
             IosCard {
                 IosRow(
                     icon = Icons.Filled.Settings,
-                    title = "颜色与外观",
-                    subtitle = "气泡颜色与透明度、主题色、组件/输入框/提示框颜色",
+                    title = "主题与配色",
+                    subtitle = "明暗模式、配色方案、功能图标与更多颜色",
                     showChevron = true,
                     onClick = onOpenAppearance,
                 )
@@ -199,11 +199,27 @@ fun MeScreen(
                 )
                 IosDivider(inset = 50.dp)
                 IosRow(
+                    icon = Icons.Filled.List,
+                    title = "已投递公司名单",
+                    subtitle = "共 ${data.knownCompanies.size} 家公司，后续不再自动投递",
+                    showChevron = true,
+                    onClick = onOpenAppliedCompanies,
+                )
+                IosDivider(inset = 50.dp)
+                IosRow(
                     icon = Icons.Filled.PlayArrow,
                     title = "使用说明",
                     subtitle = "权限设置、投递与追聊流程",
                     showChevron = true,
                     onClick = onOpenGuide,
+                )
+                IosDivider(inset = 50.dp)
+                IosRow(
+                    icon = Icons.Filled.Lock,
+                    title = "数据与隐私",
+                    subtitle = "本地存储、权限用途与数据删除说明",
+                    showChevron = true,
+                    onClick = onOpenPrivacy,
                 )
             }
 
@@ -211,25 +227,10 @@ fun MeScreen(
             IosCard {
                 IosRow(
                     icon = Icons.Filled.Info,
-                    title = "海投助手",
-                    subtitle = "开发者：JunAn",
-                    trailingText = versionName,
-                )
-                IosDivider(inset = 50.dp)
-                IosRow(
-                    icon = Icons.Filled.List,
-                    title = "更新日志",
-                    subtitle = "查看各版本新增与修复内容",
+                    title = "关于海投助手",
+                    subtitle = "版本、开源许可与开发者信息",
                     showChevron = true,
-                    onClick = onOpenChangelog,
-                )
-                IosDivider(inset = 50.dp)
-                Text(
-                    "版本 $versionName · 开发者：JunAn\n所有账号信息、消息与投递记录仅保存在本机 SQLite 数据库中，应用未申请网络权限。",
-                    fontSize = 13.sp,
-                    color = colors.secondary,
-                    lineHeight = 19.sp,
-                    modifier = Modifier.fillMaxWidth().padding(start = 50.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                    onClick = onOpenAbout,
                 )
             }
             Spacer(Modifier.height(104.dp))

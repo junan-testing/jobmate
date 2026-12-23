@@ -49,6 +49,9 @@ interface PlatformAdapter {
     /** 打开指定会话的聊天页。 */
     suspend fun openConversation(driver: UiDriver, conv: Conversation): Boolean
 
+    /** 最近一次 openConversation 失败是否因为平台消息列表中确实找不到匹配的 HR/公司会话。 */
+    fun lastConversationNotFound(): Boolean = false
+
     /** 在已打开的聊天页发送文本。 */
     suspend fun sendText(driver: UiDriver, conv: Conversation, text: String): Boolean
 }

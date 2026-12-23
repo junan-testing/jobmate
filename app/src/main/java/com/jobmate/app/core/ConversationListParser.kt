@@ -69,7 +69,8 @@ object ConversationListParser {
             ) continue
             val subtitle = parts.getOrNull(1).orEmpty()
             if (!subtitle.contains("|") && !subtitle.contains("｜")) continue
-            val (company, job) = splitSubtitle(subtitle)
+            val (rawCompany, job) = splitSubtitle(subtitle)
+            val company = sanitizeCompanyName(rawCompany)
             val salary = findSalary(parts.drop(2))
             var ours = false
             var preview = ""
@@ -116,7 +117,8 @@ object ConversationListParser {
                 }
             if (name == null || name in systemNames || name in noise) continue
             val subtitle = clean.firstOrNull { it.contains("|") || it.contains("｜") } ?: continue
-            val (company, job) = splitSubtitle(subtitle.replace("｜", "|"))
+            val (rawCompany, job) = splitSubtitle(subtitle.replace("｜", "|"))
+            val company = sanitizeCompanyName(rawCompany)
             val salary = findSalary(clean)
             var ours = false
             var preview = ""
@@ -188,7 +190,8 @@ object ConversationListParser {
             preview = preview.replace(oursPrefix, "").trim()
             if (preview.isEmpty()) continue
             val unread = clean.any { isBadge(it) }
-            val (company, job) = splitSubtitle(subtitle)
+            val (rawCompany, job) = splitSubtitle(subtitle)
+            val company = sanitizeCompanyName(rawCompany)
             val conv = ScannedConversation(
                 name, company, job,
                 preview, unread, ours, salary = salary,
