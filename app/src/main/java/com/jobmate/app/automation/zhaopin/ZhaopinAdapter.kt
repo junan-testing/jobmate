@@ -30,6 +30,7 @@ import com.jobmate.app.core.JobCard
 import com.jobmate.app.core.JobListParser
 import com.jobmate.app.core.sanitizeJobText
 import com.jobmate.app.core.sanitizeCompanyName
+import com.jobmate.app.core.sanitizeHrName
 import com.jobmate.app.core.splitFilterTags
 import com.jobmate.app.core.Platform
 
@@ -407,13 +408,14 @@ class ZhaopinAdapter : PlatformAdapter {
             val systemNames = setOf("小智", "今日专属职位推荐", "求职助手", "系统通知", "推荐职位", "消息")
             fun normalize(list: List<ScannedConversation>): List<ScannedConversation> =
                 list.filter {
-                    it.hrName.isNotBlank() && it.company.isNotBlank() && it.preview.isNotBlank() &&
+                    sanitizeHrName(it.hrName).isNotBlank() && it.company.isNotBlank() && it.preview.isNotBlank() &&
                         it.hrName !in systemNames && !it.hrName.contains("很中意") &&
                         !it.hrName.contains("发布了新职位") && !it.hrName.contains("新岗位推荐")
                 }.map { s ->
+                    val cleanHr = sanitizeHrName(s.hrName)
                     val ours = s.previewIsOurs || s.preview.startsWith("已发送附件简历") ||
                         s.preview.contains("附件简历已发送") || s.preview.startsWith("你撤回") || s.preview.startsWith("你发送")
-                    if (ours != s.previewIsOurs) s.copy(previewIsOurs = ours) else s
+                    s.copy(hrName = cleanHr, previewIsOurs = ours)
                 }
 
             fun splitCompanyJob(subtitle: String): Pair<String, String> {

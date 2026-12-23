@@ -44,6 +44,7 @@ import com.jobmate.app.ui.components.IosCard
 import com.jobmate.app.ui.components.IosDivider
 import com.jobmate.app.ui.components.IosProgress
 import com.jobmate.app.ui.components.IosRow
+import com.jobmate.app.ui.components.PermissionBanner
 import com.jobmate.app.ui.theme.Ios
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -72,10 +73,15 @@ fun HomeScreen(
     val runningTask = data.tasks.firstOrNull { it.id == engine.taskId }
     val running = engine.running
     val dateLabel = remember { SimpleDateFormat("M月d日 · EEE", Locale.CHINA).format(Date()) }
-    val permissionText = when {
-        !accessibilityOn && !notifListenerOn -> "自动操作与消息读取权限未开启"
+    val permissionTitle = when {
+        !accessibilityOn && !notifListenerOn -> "自动化权限未开启"
         !accessibilityOn -> "自动操作权限未开启"
         else -> "消息读取权限未开启"
+    }
+    val permissionMessage = when {
+        !accessibilityOn && !notifListenerOn -> "开启后可自动投递、同步消息和自动追聊"
+        !accessibilityOn -> "开启无障碍服务后可自动投递和发送消息"
+        else -> "开启通知使用权后可同步新消息"
     }
 
     Column(
@@ -91,28 +97,11 @@ fun HomeScreen(
             }
 
             if (!accessibilityOn || !notifListenerOn) {
-                val shape = RoundedCornerShape(14.dp)
-                Row(
-                    Modifier.fillMaxWidth().clip(shape).background(colors.card)
-                        .border(1.dp, colors.separator, shape).clickable(onClick = onOpenPermissions),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.width(3.dp).height(44.dp).background(colors.orange))
-                    Text(
-                        "$permissionText，自动投递和消息同步暂不可用",
-                        fontSize = 11.5.sp,
-                        color = colors.secondary,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp),
-                    )
-                    Text(
-                        "去开启",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.blue,
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
-                }
+                PermissionBanner(
+                    title = permissionTitle,
+                    message = permissionMessage,
+                    onClick = onOpenPermissions,
+                )
                 Spacer(Modifier.height(12.dp))
             }
 

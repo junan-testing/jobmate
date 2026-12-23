@@ -27,10 +27,12 @@ import com.jobmate.app.core.Message
 import com.jobmate.app.core.Platform
 import com.jobmate.app.core.sanitizeJobText
 import com.jobmate.app.core.sanitizeCompanyName
+import com.jobmate.app.core.sanitizeHrName
 import com.jobmate.app.core.companyMatchesKeyword
 import com.jobmate.app.core.looksLikeZhaopinMetaInfo
 import com.jobmate.app.core.isDraftPreview
 import com.jobmate.app.core.ReplyState
+import com.jobmate.app.core.ScannedConversation
 import com.jobmate.app.core.SelectorType
 import com.jobmate.app.core.Task
 import com.jobmate.app.core.TaskStatus
@@ -447,7 +449,7 @@ class DataStore(context: Context) {
     ): Boolean {
         val changed = withContext(Dispatchers.IO) {
             val db = helper.writableDatabase
-            val name = hrName.trim()
+            val name = sanitizeHrName(hrName)
             val body = preview.trim()
             if (name.isEmpty()) return@withContext false
             // 我方未发送的草稿（如 BOSS 列表里的 [草稿] 开头文案）不写入会话，也不触发已读/待追聊状态
@@ -597,6 +599,62 @@ class DataStore(context: Context) {
             )
         }
         reload()
+    }
+
+    /**
+     * 一轮消息同步完成后，删除该账号平台下已不在本次同步结果中的旧会话。
+     * 需要保留旧会话时（例如同步失败或扫描为空）由调用方跳过本方法。
+     */
+    suspend fun pruneStaleConversations(
+        accountId: Long,
+        platform: Platform,
+        scanned: List<ScannedConversation>,
+    ): Int {
+        val expected = scanned.mapNotNull { item ->
+            val name = sanitizeHrName(item.hrName)
+            if (name.isEmpty()) null else {
+                Triple(name, sanitizeCompanyName(item.company), item.jobTitle.trim())
+            }
+        }
+        if (expected.isEmpty()) return 0
+        val removed = withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            val staleIds = ArrayList<Long>()
+            db.rawQuery(
+                "SELECT id, hr_name, company, job_title FROM conversations WHERE account_id=? AND platform=?",
+                arrayOf(accountId.toString(), platform.id),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    val name = sanitizeHrName(c.getString(1).orEmpty())
+                    val company = c.getString(2).orEmpty().trim()
+                    val job = c.getString(3).orEmpty().trim()
+                    val keep = expected.any { (expectedName, expectedCompany, expectedJob) ->
+                        expectedName == name && (
+                            expectedCompany.isBlank() || company.isBlank() ||
+                                companyEquals(company, expectedCompany) ||
+                                (expectedJob.isNotBlank() && expectedJob == job)
+                        )
+                    }
+                    if (!keep) staleIds.add(id)
+                }
+            }
+            if (staleIds.isNotEmpty()) {
+                db.beginTransaction()
+                try {
+                    for (id in staleIds) {
+                        db.execSQL("UPDATE applications SET conversation_id=0 WHERE conversation_id=?", arrayOf<Any>(id))
+                        db.delete("conversations", "id=?", arrayOf(id.toString()))
+                    }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
+            staleIds.size
+        }
+        if (removed > 0) reload()
+        return removed
     }
 
     /** 清理智联会话里被误写成“15薪 · 12月8日发布 / 工作地点：…”等职位元信息的公司、职位字段。 */
@@ -1441,6 +1499,16 @@ class DataStore(context: Context) {
                     "id=?",
                     arrayOf(id.toString()),
                 )
+            }
+            val badHrIds = ArrayList<Long>()
+            db.rawQuery("SELECT id, hr_name FROM conversations", null).use { c ->
+                while (c.moveToNext()) {
+                    if (sanitizeHrName(c.getString(1).orEmpty()).isEmpty()) badHrIds.add(c.getLong(0))
+                }
+            }
+            badHrIds.forEach { id ->
+                db.execSQL("UPDATE applications SET conversation_id=0 WHERE conversation_id=?", arrayOf<Any>(id))
+                db.delete("conversations", "id=?", arrayOf(id.toString()))
             }
             val badApplicationIds = ArrayList<Long>()
             db.rawQuery("SELECT id, company FROM applications WHERE TRIM(company)<>''", null).use { c ->

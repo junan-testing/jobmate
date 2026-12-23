@@ -1,7 +1,6 @@
 package com.jobmate.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobmate.app.core.Formatters
 import com.jobmate.app.core.LoadedData
-import com.jobmate.app.core.LogEntry
 import com.jobmate.app.core.fuzzyMatchQuery
 import com.jobmate.app.ui.components.EmptyState
 import com.jobmate.app.ui.components.IosCard
@@ -53,7 +51,6 @@ fun LogsScreen(data: LoadedData, onBack: () -> Unit) {
     val colors = Ios.colors
     var confirmClear by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var selectedLog by remember { mutableStateOf<LogEntry?>(null) }
 
     val filteredLogs = data.logs.filter { log ->
         val accountName = data.account(log.accountId)?.nickname.orEmpty()
@@ -112,7 +109,7 @@ fun LogsScreen(data: LoadedData, onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(filteredLogs, key = { it.id }) { log ->
-                        IosCard(Modifier.clickable { selectedLog = log }) {
+                        IosCard {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IosPill(log.level, levelColor(log.level, colors.red, colors.orange, colors.blue))
@@ -125,29 +122,6 @@ fun LogsScreen(data: LoadedData, onBack: () -> Unit) {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    selectedLog?.let { log ->
-        val accountName = data.account(log.accountId)?.nickname
-        IosDialog(
-            title = "日志详情",
-            onDismiss = { selectedLog = null },
-            onConfirm = { selectedLog = null },
-            confirmText = "关闭",
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IosPill(log.level, levelColor(log.level, colors.red, colors.orange, colors.blue))
-                    Spacer(Modifier.weight(1f))
-                    Text(Formatters.dateTime(log.ts), fontSize = 12.sp, color = colors.secondary)
-                }
-                if (!accountName.isNullOrBlank()) {
-                    Text("账号：$accountName", fontSize = 12.sp, color = colors.secondary)
-                }
-                Text("日志内容", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
-                Text(log.message, fontSize = 14.sp, color = colors.text, lineHeight = 21.sp)
             }
         }
     }

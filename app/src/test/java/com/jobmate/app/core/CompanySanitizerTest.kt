@@ -20,4 +20,13 @@ class CompanySanitizerTest {
         assertEquals("广州星火无限游戏科技", sanitizeCompanyName("广州星火无限游戏科技 "))
         assertEquals("禾苗通信", sanitizeCompanyName(" 禾苗通信 "))
     }
+
+    @Test
+    fun rejectsJobTitleAsCompany() {
+        assertEquals("", sanitizeCompanyName("软件测试"))
+        assertEquals("", sanitizeCompanyName("测试工程师"))
+        assertEquals("", sanitizeCompanyName("Java开发"))
+        assertEquals("", sanitizeCompanyName("产品经理"))
+        assertEquals("软件科技有限公司", sanitizeCompanyName("软件科技有限公司"))
+    }
 }

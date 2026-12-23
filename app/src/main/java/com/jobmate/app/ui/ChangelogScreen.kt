@@ -39,8 +39,13 @@ private data class ChangelogRelease(
 )
 
 private val CHANGELOG = listOf(
+    ChangelogRelease("2.14.0", "权限提示与说明页优化", listOf(
+        "优化消息页权限提示与使用说明页面样式。",
+        "修复会话名称和公司名称误识别的问题。",
+        "优化消息同步，清理已不存在的会话。",
+    )),
     ChangelogRelease("2.13.0", "日志与图标优化", listOf(
-        "新增运行日志模糊搜索与日志详情查看。",
+        "新增运行日志模糊搜索。",
         "优化应用图标，统一替换为 Iconsax。",
     )),
     ChangelogRelease("2.12.0", "首页与设置重构", listOf(

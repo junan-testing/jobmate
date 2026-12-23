@@ -711,6 +711,13 @@ class AutomationEngine(
                         )
                         if (changed) updated++
                     }
+                    // 同步成功且读取到会话时，清理该账号平台下已不在平台列表中的旧会话。
+                    val removedStale = if (scanned.isNotEmpty()) {
+                        store.pruneStaleConversations(active.id, platform, scanned)
+                    } else 0
+                    if (removedStale > 0) {
+                        store.log("INFO", "同步 ${platform.label}：清理 $removedStale 条已失效会话", active.id)
+                    }
                     // 智联消息列表没有公司字段：同步后从已保存的会话（来自投递记录等）补齐公司名称
                     val storedCompanies = store.data.value.conversations
                         .filter { it.accountId == active.id && it.platform == platform && it.company.isNotBlank() }
