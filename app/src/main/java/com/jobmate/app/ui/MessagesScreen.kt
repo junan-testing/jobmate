@@ -61,6 +61,7 @@ import com.jobmate.app.ui.components.IosDateFilterBar
 import com.jobmate.app.ui.components.IosIconButton
 import com.jobmate.app.ui.components.IosPill
 import com.jobmate.app.ui.components.IosRow
+import com.jobmate.app.ui.components.PermissionBanner
 import com.jobmate.app.ui.components.IosSearchField
 import com.jobmate.app.ui.components.IosSegmented
 import com.jobmate.app.ui.components.LargeTitle
@@ -186,16 +187,12 @@ fun MessagesScreen(
         }
         Spacer(Modifier.height(8.dp))
         if (!accessibilityOn) {
-            IosCard(Modifier.padding(horizontal = 16.dp)) {
-                IosRow(
-                    icon = Icons.Filled.Warning,
-                    iconTint = colors.orange,
-                    title = "开启无障碍服务",
-                    subtitle = "同步消息、发送消息与自动追聊需要无障碍权限",
-                    showChevron = true,
-                    onClick = onOpenPermissions,
-                )
-            }
+            PermissionBanner(
+                title = "自动操作权限未开启",
+                message = "开启无障碍服务后可同步消息、发送消息和自动追聊",
+                onClick = onOpenPermissions,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
             Spacer(Modifier.height(6.dp))
         }
 

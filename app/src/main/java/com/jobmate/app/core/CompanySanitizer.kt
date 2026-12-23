@@ -15,6 +15,7 @@ fun sanitizeCompanyName(raw: String): String {
     if (rangeSalaryRegex.containsMatchIn(t) || singleSalaryRegex.matches(t) ||
         salaryCountRegex.containsMatchIn(t) || looksLikeZhaopinMetaInfo(t)
     ) return ""
+    if (looksLikeJobTitle(t)) return ""
     if (t.any { it == '|' || it == '｜' || it == '[' || it == ']' || it == '【' || it == '】' ||
             it == '，' || it == '。' || it == '！' || it == '？' || it == '：' || it == ':' }
     ) return ""

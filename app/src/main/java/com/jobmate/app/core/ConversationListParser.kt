@@ -63,8 +63,8 @@ object ConversationListParser {
             if (!s.contains("·")) continue
             val parts = s.split(Regex("\\s*[·•]\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
             if (parts.size < 3) continue
-            val name = parts[0]
-            if (name.length !in 1..16 || name in noise || name in systemNames || name.matches(timeRegex) ||
+            val name = sanitizeHrName(parts[0])
+            if (name.isEmpty() || name in noise || name in systemNames || name.matches(timeRegex) ||
                 name.any { it.isDigit() }
             ) continue
             val subtitle = parts.getOrNull(1).orEmpty()
@@ -109,13 +109,14 @@ object ConversationListParser {
             val clean = row.map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
             if (clean.size < 2) continue
             if (clean.any { it.contains("发布了新职位") || it.contains("位Boss新发布") || it.contains("新岗位推荐") }) continue
-            val name = clean.firstOrNull { nameWithTitle.matches(it) }
+            val rawName = clean.firstOrNull { nameWithTitle.matches(it) && sanitizeHrName(it).isNotEmpty() }
                 ?: clean.firstOrNull {
-                    it.length in 2..10 && it !in noise && it !in systemNames && !timeRegex.matches(it) &&
+                    sanitizeHrName(it).isNotEmpty() && it.length in 2..10 && it !in noise && it !in systemNames && !timeRegex.matches(it) &&
                         !isBadge(it) && !it.contains("|") && !it.contains("｜") && !it.contains("K") &&
                         !it.any { c -> c.isDigit() } && !salaryRegex.matches(it) && !statusOnly.matches(it)
                 }
-            if (name == null || name in systemNames || name in noise) continue
+            val name = rawName?.let(::sanitizeHrName).orEmpty()
+            if (name.isEmpty() || name in systemNames || name in noise) continue
             val subtitle = clean.firstOrNull { it.contains("|") || it.contains("｜") } ?: continue
             val (rawCompany, job) = splitSubtitle(subtitle.replace("｜", "|"))
             val company = sanitizeCompanyName(rawCompany)
@@ -167,8 +168,9 @@ object ConversationListParser {
             if (clean.size < 2) continue
             if (clean.any { it.contains("发布了新职位") || it.contains("位Boss新发布") || it.contains("新岗位推荐") }) continue
             val name = clean.firstOrNull {
-                it !in noise && it !in systemNames && !timeRegex.matches(it) && !isBadge(it) && it.length in 1..20
-            } ?: continue
+                sanitizeHrName(it).isNotEmpty() && it !in noise && it !in systemNames &&
+                    !timeRegex.matches(it) && !isBadge(it) && it.length in 1..20
+            }?.let(::sanitizeHrName) ?: continue
             val salary = findSalary(clean)
             val others = clean.filter {
                 it != name && !timeRegex.matches(it) && !isBadge(it) && it !in noise &&
