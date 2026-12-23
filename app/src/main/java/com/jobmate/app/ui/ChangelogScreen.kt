@@ -39,6 +39,13 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.9.3",
+        title = "追聊悬浮窗暂停与退出",
+        items = listOf(
+            "自动追聊启动时，悬浮窗显示“暂停追聊”和“退出追聊”按钮；点击后会停止当前追聊任务并恢复到空闲状态。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.9.2",
         title = "追聊流程、已投递公司名单与任务卡优化",
         items = listOf(
