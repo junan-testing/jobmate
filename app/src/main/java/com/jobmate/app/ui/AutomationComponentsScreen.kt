@@ -1,7 +1,6 @@
 package com.jobmate.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +22,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,8 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,8 +58,8 @@ import com.jobmate.app.core.SelectorType
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosCard
 import com.jobmate.app.ui.components.IosDialog
+import com.jobmate.app.ui.components.IosDivider
 import com.jobmate.app.ui.components.IosField
-import com.jobmate.app.ui.components.SectionHeader
 import com.jobmate.app.ui.components.SubNav
 import com.jobmate.app.ui.theme.Ios
 import kotlinx.coroutines.launch
@@ -82,17 +90,33 @@ private data class FlowStep(
     val info: String = "",
 )
 
+private fun flowIcon(flow: String): ImageVector = when (flow) {
+    "同步流程" -> Icons.Filled.Refresh
+    "海投流程" -> Icons.Filled.Send
+    "追聊流程" -> Icons.Filled.Email
+    else -> Icons.Filled.Person
+}
+
+private fun flowBadge(flow: String): String = when (flow) {
+    "同步流程" -> "全量同步"
+    "海投流程" -> "逐屏循环"
+    "追聊流程" -> "逐条处理"
+    else -> "账号检测"
+}
+
 /** 按当前任务实际执行顺序组织步骤：可定位组件 + 固定系统步骤。 */
 private fun buildFlowSteps(
     platform: Platform,
     flow: String,
     defs: List<AutomationComponentDef>,
+    round: Int = 1,
 ): List<FlowStep> {
     val byKey = defs.associateBy { it.key }
     fun c(key: String): FlowStep {
         val def = byKey[key] ?: AutomationComponents.def(platform, key)
         return if (def != null) FlowStep(component = def) else FlowStep(info = key)
     }
+    fun cs(key: String, note: String): FlowStep = c(key).copy(info = note)
     fun i(text: String) = FlowStep(info = text)
     return when (platform) {
         Platform.BOSS -> when (flow) {
@@ -101,27 +125,41 @@ private fun buildFlowSteps(
                 c("boss.all_category"), i("回到列表顶部，上滑逐页读取全部会话并记录公司"),
                 i("同步完成后返回海投助手"),
             )
-            "海投流程" -> listOf(
-                i("启动 BOSS直聘并校验当前账号"), c("boss.tab_jobs"), c("boss.search_entry"),
-                i("输入职位关键词"), c("boss.search_submit"),
-                i("若方案配置了筛选条件"),
-                c("boss.filter_entry"), c("boss.filter_clear"), i("按筛选方案选择条件"), c("boss.filter_confirm"),
-                i("扫描当前屏职位，按从上到下顺序处理"),
-                c("boss.position_title"), i("检查职位是否已沟通"),
-                c("boss.apply_now"), c("boss.continue_chat"), c("boss.dialog_ok"),
-                c("boss.chat_input"), i("输入/粘贴打招呼内容并等待发送按钮可用"), c("boss.send"),
-                i("校验发送结果并返回职位列表"),
-                i("本屏剩余职位处理完后再上滑下一屏"),
-            )
+            "海投流程" -> {
+                val jobSteps = listOf(
+                    cs("boss.position_title", "点击职位标题进入详情，检查是否已沟通"),
+                    c("boss.continue_chat"),
+                    cs("boss.apply_now", "点击立即沟通/投递"),
+                    c("boss.dialog_ok"),
+                    cs("boss.chat_input", "进入聊天页，输入或粘贴打招呼内容"),
+                    c("boss.send"),
+                    i("校验发送结果并退出聊天页，返回职位列表"),
+                )
+                val setupSteps = listOf(
+                    i("启动 BOSS直聘并校验当前账号"),
+                    c("boss.tab_jobs"),
+                    i("进入职位页后打开搜索"),
+                    c("boss.search_entry"),
+                    i("输入职位关键词"),
+                    c("boss.search_submit"),
+                    i("若方案配置了筛选条件，进入筛选并清除旧条件"),
+                    c("boss.filter_entry"),
+                    c("boss.filter_clear"),
+                    i("按筛选方案选择条件"),
+                    c("boss.filter_confirm"),
+                )
+                if (round <= 1) setupSteps + jobSteps else jobSteps
+            }
             "追聊流程" -> listOf(
                 i("启动 BOSS直聘并进入消息页"), c("boss.tab_msgs"), i("等待消息页加载"),
-                c("boss.all_category"), i("固定在「全部」分类中，从列表顶部逐条向下查找目标联系人（不切换其他分类）"),
-                i("点击目标会话进入聊天"), c("boss.chat_input"), i("输入追聊话术"), c("boss.send"),
-                i("校验发送结果，返回列表继续处理下一条会话"),
+                i("打开消息页搜索框，搜索 HR 姓名"),
+                i("核对公司名称一致的会话；找不到时移出待追聊并记录日志"),
+                i("点击匹配会话进入聊天"), c("boss.chat_input"), i("输入追聊话术"), c("boss.send"),
+                i("校验发送结果，返回消息页继续处理下一条会话"),
             )
             "账号流程" -> listOf(
-                i("启动 BOSS直聘并回到主标签页"), c("boss.tab_me"), c("boss.settings"),
-                c("boss.switch_account"), i("选择目标账号并校验昵称"),
+                i("启动 BOSS直聘并回到主标签页"),
+                cs("boss.tab_me", "切换到「我的」标签，判断账号登录状态与昵称"),
             )
             else -> defs.map { c(it.key) }
         }
@@ -131,16 +169,32 @@ private fun buildFlowSteps(
                 c("zhaopin.all_category"), i("回到列表顶部，上滑逐页读取全部会话并记录公司"),
                 i("同步完成后返回海投助手"),
             )
-            "海投流程" -> listOf(
-                i("启动智联招聘并校验当前账号"), c("zhaopin.tab_jobs"), c("zhaopin.search_entry"),
-                i("输入职位关键词"), c("zhaopin.search_submit"),
-                i("若方案填写城市，先在顶部切换城市"), c("zhaopin.filter_entry"), c("zhaopin.filter_clear"),
-                i("按筛选方案选择条件"), c("zhaopin.filter_confirm"),
-                i("扫描当前屏职位，按从上到下顺序处理"), i("点击职位标题进入详情，检查是否已沟通"),
-                c("zhaopin.apply_now"), c("zhaopin.dialog_ok"), c("zhaopin.applied_mark"),
-                c("zhaopin.chat_entry"), c("zhaopin.chat_input"), i("输入打招呼内容"), c("zhaopin.send"),
-                i("返回职位列表"), i("本屏剩余职位处理完后再上滑下一屏"),
-            )
+            "海投流程" -> {
+                val jobSteps = listOf(
+                    i("点击职位标题进入详情，检查是否已沟通"),
+                    c("zhaopin.apply_now"),
+                    c("zhaopin.dialog_ok"),
+                    c("zhaopin.applied_mark"),
+                    cs("zhaopin.chat_entry", "进入沟通页，输入打招呼内容"),
+                    c("zhaopin.chat_input"),
+                    c("zhaopin.send"),
+                    i("校验发送结果并返回职位列表"),
+                )
+                val setupSteps = listOf(
+                    i("启动智联招聘并校验当前账号"),
+                    c("zhaopin.tab_jobs"),
+                    i("进入职位页后打开搜索"),
+                    c("zhaopin.search_entry"),
+                    i("输入职位关键词"),
+                    c("zhaopin.search_submit"),
+                    i("若方案填写城市或筛选条件，进入筛选并清除旧条件"),
+                    c("zhaopin.filter_entry"),
+                    c("zhaopin.filter_clear"),
+                    i("按筛选方案选择条件"),
+                    c("zhaopin.filter_confirm"),
+                )
+                if (round <= 1) setupSteps + jobSteps else jobSteps
+            }
             "追聊流程" -> listOf(
                 i("启动智联招聘并进入消息页"), c("zhaopin.tab_msgs"), i("等待消息页加载"),
                 c("zhaopin.all_category"), i("固定在「全部」分类中，从列表顶部逐条向下查找目标联系人（不切换其他分类）"),
@@ -148,10 +202,110 @@ private fun buildFlowSteps(
                 i("校验发送结果，返回列表继续处理下一条会话"),
             )
             "账号流程" -> listOf(
-                i("启动智联招聘并回到主标签页"), c("zhaopin.tab_me"), c("zhaopin.settings"),
-                c("zhaopin.switch_account"), i("选择目标账号并校验昵称"),
+                i("启动智联招聘并回到主标签页"),
+                cs("zhaopin.tab_me", "切换到「我的」标签，判断账号登录状态与昵称"),
             )
             else -> defs.map { c(it.key) }
+        }
+    }
+}
+
+@Composable
+private fun FlowStepItem(
+    index: Int,
+    step: FlowStep,
+    effective: EffectiveComponent?,
+    tint: Color,
+    selected: Boolean,
+    onClick: (() -> Unit)?,
+) {
+    val colors = Ios.colors
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier.size(24.dp).clip(CircleShape)
+                .background(if (step.component != null) tint.copy(alpha = 0.14f) else colors.fill)
+                .border(
+                    1.dp,
+                    if (step.component != null) tint.copy(alpha = 0.32f) else colors.separator,
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "${index + 1}",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (step.component != null) tint else colors.secondary,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        if (step.component == null) {
+            Text(
+                step.info,
+                fontSize = 12.sp,
+                color = colors.secondary,
+                lineHeight = 18.sp,
+                modifier = Modifier.weight(1f).padding(top = 3.dp),
+            )
+        } else {
+            val shape = RoundedCornerShape(13.dp)
+            Column(
+                Modifier.weight(1f).clip(shape)
+                    .background(if (selected) tint.copy(alpha = 0.08f) else colors.fill.copy(alpha = 0.62f))
+                    .border(
+                        if (selected) 1.5.dp else 1.dp,
+                        if (selected) tint else colors.separator.copy(alpha = 0.6f),
+                        shape,
+                    )
+                    .clickable(enabled = onClick != null) { onClick?.invoke() }
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        effective?.label ?: step.component.label,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = "编辑",
+                        tint = tint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                if (step.info.isNotBlank()) {
+                    Text(
+                        step.info,
+                        fontSize = 11.sp,
+                        color = colors.secondary,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                if (effective != null) {
+                    Row(
+                        Modifier.padding(top = 7.dp).clip(RoundedCornerShape(8.dp))
+                            .background(colors.card).padding(horizontal = 7.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(effective.type.label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = tint)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            effective.value,
+                            fontSize = 10.sp,
+                            color = colors.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -175,6 +329,7 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
 
     val platform = Platform.entries[platformIndex]
     val defs = AutomationComponents.definitions.filter { it.platform == platform }
+    val tint = componentPlatformTint(platform)
 
     fun pendingId(def: AutomationComponentDef): String = def.platform.id + "|" + def.key
 
@@ -254,176 +409,214 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
         SubNav(title = "自动化组件", onBack = { handleBack() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text(
-                "选择招聘软件，按实际任务执行顺序以思维导图查看组件。点击任意步骤即可修改名称、定位方式与定位内容；有修改时底部出现保存按钮，直接返回也会提醒保存。",
-                fontSize = 13.sp, color = colors.secondary, lineHeight = 19.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-            )
+            Spacer(Modifier.height(8.dp))
             IosCard(Modifier.padding(horizontal = 16.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Modifier.fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(tint.copy(alpha = 0.16f), colors.card, colors.blue.copy(alpha = 0.05f)),
+                            ),
+                        )
+                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                            .background(tint.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Build,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(23.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("自动化组件", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+                        Text(
+                            "按真实执行顺序查看流程，点击步骤调整定位",
+                            fontSize = 12.sp,
+                            color = colors.secondary,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            IosCard(Modifier.padding(horizontal = 16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Platform.entries.forEachIndexed { index, item ->
                         val selected = index == platformIndex
-                        val tint = componentPlatformTint(item)
+                        val itemTint = componentPlatformTint(item)
                         Row(
-                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) tint.copy(alpha = 0.14f) else colors.fill)
+                            Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                                .background(if (selected) itemTint else colors.fill)
                                 .clickable {
                                     platformIndex = index
                                     selectedKey = null
                                     selectedDef = null
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
                         ) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
-                            Spacer(Modifier.width(7.dp))
+                            Box(
+                                Modifier.size(7.dp).clip(CircleShape)
+                                    .background(if (selected) Color.White else itemTint),
+                            )
+                            Spacer(Modifier.width(6.dp))
                             Text(
                                 item.label,
-                                fontSize = 14.sp,
+                                fontSize = 13.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) tint else colors.text,
+                                color = if (selected) Color.White else colors.text,
                                 maxLines = 1,
                             )
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Text(
+                "执行流程",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.secondary,
+                modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
+            )
 
-            val tint = componentPlatformTint(platform)
             val flowNames = listOf("同步流程", "海投流程", "追聊流程", "账号流程")
             flowNames.forEach { flowName ->
-                val rounds = if (flowName == "海投流程") 2 else 1
-                val flowSteps = buildFlowSteps(platform, flowName, defs)
-                IosCard(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                val flowRounds = if (flowName == "海投流程") {
+                    listOf(
+                        buildFlowSteps(platform, flowName, defs, round = 1),
+                        buildFlowSteps(platform, flowName, defs, round = 2),
+                    )
+                } else {
+                    listOf(buildFlowSteps(platform, flowName, defs))
+                }
+                IosCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            Modifier.clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.14f))
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                                .background(tint.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(platform.label, fontSize = 11.sp, color = tint, fontWeight = FontWeight.Medium)
-                                Text(flowName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
-                            }
-                        }
-                        if (rounds > 1) {
-                            Text(
-                                "每个职位为一轮，以下按顺序展示第 1 轮与第 2 轮",
-                                fontSize = 11.sp, color = colors.secondary,
-                                modifier = Modifier.padding(top = 6.dp),
+                            Icon(
+                                flowIcon(flowName),
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                        MindMapBranchConnector(rounds, tint.copy(alpha = 0.45f))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top,
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(flowName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+                            Text(
+                                if (flowRounds.size > 1) {
+                                    "每个职位为一轮 · 第 2 轮起循环"
+                                } else {
+                                    "${flowRounds.first().size} 步 · 按实际执行顺序"
+                                },
+                                fontSize = 11.sp,
+                                color = colors.secondary,
+                            )
+                        }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(999.dp)).background(tint.copy(alpha = 0.1f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                         ) {
-                            repeat(rounds) { round ->
-                                Column(
-                                    Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    if (rounds > 1) {
-                                        Box(
-                                            Modifier.clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.12f))
-                                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                                        ) {
-                                            Text(
-                                                "第 ${round + 1} 轮",
-                                                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = tint,
-                                            )
-                                        }
-                                        Spacer(Modifier.height(8.dp))
+                            Text(
+                                flowBadge(flowName),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = tint,
+                            )
+                        }
+                    }
+                    if (flowRounds.size > 1) {
+                        Text(
+                            "第 1 轮包含关键词搜索与筛选；第 2 轮起直接点击职位标题继续投递",
+                            fontSize = 11.sp,
+                            color = colors.secondary,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                        )
+                    }
+                    IosDivider(inset = 14.dp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        flowRounds.forEachIndexed { roundIndex, steps ->
+                            Column(
+                                Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                if (flowRounds.size > 1) {
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(10.dp))
+                                            .background(tint.copy(alpha = 0.12f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    ) {
+                                        Text(
+                                            if (roundIndex == 0) "第 1 轮" else "第 2 轮起",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = tint,
+                                        )
                                     }
-                                    flowSteps.forEachIndexed { index, step ->
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                Column(
+                                    Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    steps.forEachIndexed { index, step ->
                                         val def = step.component
-                                        if (def == null) {
-                                            Row(
-                                                Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp),
-                                                verticalAlignment = Alignment.Top,
-                                            ) {
-                                                Box(
-                                                    Modifier.padding(top = 5.dp).size(4.dp).clip(CircleShape)
-                                                        .background(tint.copy(alpha = 0.55f)),
-                                                )
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(
-                                                    step.info,
-                                                    fontSize = 11.sp,
-                                                    color = colors.secondary,
-                                                    lineHeight = 15.sp,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                        } else {
-                                            val eff = effectiveOf(def)
-                                            val selected = def.key == selectedKey
-                                            val shape = RoundedCornerShape(12.dp)
-                                            Column(
-                                                Modifier.fillMaxWidth().clip(shape)
-                                                    .background(colors.card)
-                                                    .border(
-                                                        if (selected) 1.5.dp else 1.dp,
-                                                        if (selected) tint else colors.separator,
-                                                        shape,
-                                                    )
-                                                    .clickable { selectComponent(def) }
-                                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(
-                                                        "${index + 1}. ${eff.label}",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = colors.text,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text(
-                                                        "编辑",
-                                                        fontSize = 9.sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = tint,
-                                                    )
-                                                }
-                                                Text(
-                                                    "${eff.type.label}：${eff.value}",
-                                                    fontSize = 10.sp,
-                                                    color = colors.secondary,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    lineHeight = 14.sp,
-                                                    modifier = Modifier.padding(top = 3.dp),
-                                                )
-                                            }
-                                        }
-                                        if (index < flowSteps.lastIndex) {
-                                            Box(
-                                                Modifier.width(2.dp).height(10.dp)
-                                                    .background(tint.copy(alpha = 0.3f)),
-                                            )
-                                        }
+                                        FlowStepItem(
+                                            index = index,
+                                            step = step,
+                                            effective = def?.let { effectiveOf(it) },
+                                            tint = tint,
+                                            selected = def != null && def.key == selectedKey,
+                                            onClick = if (def != null) {
+                                                { selectComponent(def) }
+                                            } else {
+                                                null
+                                            },
+                                        )
                                     }
                                 }
                             }
                         }
                     }
+                    if (flowRounds.size > 1) {
+                        Text(
+                            "当前屏剩余职位处理完后上滑进入下一屏，再按第 2 轮起流程继续投递。",
+                            fontSize = 11.sp,
+                            color = colors.secondary,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                        )
+                    }
                 }
-                Spacer(Modifier.height(4.dp))
             }
-
             Text(
-                "点击上方思维导图中的任意可编辑步骤即可打开编辑弹窗；修改尚未保存时底部会出现保存按钮。",
-                fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
+                "点击带编辑图标的步骤即可修改；修改会暂存，底部统一保存。",
+                fontSize = 12.sp,
+                color = colors.secondary,
+                lineHeight = 18.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
             )
             Spacer(Modifier.height(24.dp))
@@ -435,9 +628,11 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(colors.blue))
                 Text(
                     "有 ${pending.size} 项修改未保存",
-                    fontSize = 13.sp, color = colors.secondary,
+                    fontSize = 13.sp,
+                    color = colors.secondary,
                     modifier = Modifier.weight(1f),
                 )
                 IosButton(
@@ -452,6 +647,7 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
 
     if (showEditDialog && selectedDef != null) {
         val def = selectedDef!!
+        val defTint = componentPlatformTint(def.platform)
         IosDialog(
             title = "编辑组件",
             onDismiss = { showEditDialog = false },
@@ -464,10 +660,41 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                     context.toast("已加入待保存修改")
                 }
             },
-            confirmText = "确定",
+            confirmText = "保存",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(def.description, fontSize = 13.sp, color = colors.secondary, lineHeight = 19.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                            .background(defTint.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Build,
+                            contentDescription = null,
+                            tint = defTint,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            def.flow,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = defTint,
+                        )
+                        Text(
+                            def.label,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Text(def.description, fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp)
                 IosField(
                     value = draftLabel,
                     onValueChange = { draftLabel = it },
@@ -475,7 +702,7 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                     label = "组件名称",
                     required = true,
                 )
-                Text("定位方式", fontSize = 13.sp, color = colors.secondary)
+                Text("定位方式", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.secondary)
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -484,15 +711,21 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                     SelectorType.entries.forEach { type ->
                         val selected = type == draftType
                         Box(
-                            Modifier.clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) colors.accentFill else colors.fill)
+                            Modifier.clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) defTint.copy(alpha = 0.14f) else colors.fill)
+                                .border(
+                                    1.dp,
+                                    if (selected) defTint else colors.separator,
+                                    RoundedCornerShape(999.dp),
+                                )
                                 .clickable { draftType = type }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 type.label,
-                                fontSize = 14.sp,
-                                color = if (selected) Color.White else colors.text,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                color = if (selected) defTint else colors.text,
                             )
                         }
                     }
@@ -506,10 +739,8 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                     hint = "默认：${def.defaultType.label} · ${def.defaultValue}",
                 )
                 if (effectiveOf(def).hasOverride) {
-                    Text(
-                        "恢复默认",
-                        fontSize = 13.sp, color = colors.red, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clickable {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(10.dp)).clickable {
                             scope.launch {
                                 app.store.resetAutomationComponent(def.platform, def.key)
                                 pending.remove(pendingId(def))
@@ -519,8 +750,23 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                                 showEditDialog = false
                                 context.toast("已恢复默认组件定位")
                             }
-                        }.padding(vertical = 6.dp),
-                    )
+                        }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = colors.red,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "恢复默认",
+                            fontSize = 13.sp,
+                            color = colors.red,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
             }
         }
@@ -552,25 +798,6 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                     onBack()
                 }.padding(vertical = 6.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun MindMapBranchConnector(count: Int, color: Color) {
-    Canvas(Modifier.fillMaxWidth().height(18.dp)) {
-        val w = size.width
-        val h = size.height
-        val stroke = 2.dp.toPx()
-        if (count <= 1) {
-            drawLine(color, Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = stroke)
-            return@Canvas
-        }
-        val xs = (0 until count).map { w * (it + 0.5f) / count }
-        drawLine(color, Offset(w / 2f, 0f), Offset(w / 2f, h * 0.45f), strokeWidth = stroke)
-        drawLine(color, Offset(xs.first(), h * 0.45f), Offset(xs.last(), h * 0.45f), strokeWidth = stroke)
-        xs.forEach { x ->
-            drawLine(color, Offset(x, h * 0.45f), Offset(x, h), strokeWidth = stroke)
         }
     }
 }

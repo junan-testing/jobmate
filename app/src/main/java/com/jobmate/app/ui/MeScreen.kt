@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
@@ -146,7 +147,7 @@ fun MeScreen(
                 )
                 IosDivider(inset = 50.dp)
                 IosRow(
-                    icon = Icons.Filled.List,
+                    icon = Icons.Filled.Build,
                     title = "自动化组件",
                     subtitle = "按流程管理自动化组件的定位",
                     showChevron = true,

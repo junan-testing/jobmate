@@ -39,6 +39,15 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.9.11",
+        title = "自动化组件流程与界面优化",
+        items = listOf(
+            "海投流程按第 1 轮与第 2 轮起两列展示，后续轮次不再重复搜索步骤。",
+            "修正账号和追聊流程展示，步骤统一编号。",
+            "重新设计自动化组件页面与编辑弹窗，设置入口更换图标。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.9.10",
         title = "消息日期筛选调整",
         items = listOf(
