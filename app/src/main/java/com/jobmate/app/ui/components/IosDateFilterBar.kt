@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,18 +39,23 @@ fun IosDateFilterBar(
         Text("日期", fontSize = 11.sp, color = colors.secondary)
         options.forEachIndexed { index, label ->
             val selectedNow = index == selected
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                fontWeight = if (selectedNow) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selectedNow) colors.blue else colors.secondary,
-                maxLines = 1,
+            Box(
                 modifier = Modifier
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (selectedNow) colors.blue.copy(alpha = 0.12f) else colors.fill)
                     .clickable { onSelect(index) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            )
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = if (selectedNow) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selectedNow) colors.accentText else colors.secondary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

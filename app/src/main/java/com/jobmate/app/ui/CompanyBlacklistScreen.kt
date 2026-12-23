@@ -89,7 +89,7 @@ fun CompanyBlacklistScreen(data: LoadedData, onBack: () -> Unit) {
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        "编辑", fontSize = 13.sp, color = colors.blue,
+                                        "编辑", fontSize = 13.sp, color = colors.accentText,
                                         modifier = Modifier.clickable {
                                             editingTarget = company
                                             input = company
@@ -158,7 +158,7 @@ fun CompanyBlacklistScreen(data: LoadedData, onBack: () -> Unit) {
             destructive = true,
         ) {
             Text(
-                "确定将「$target」移出公司黑名单吗？移出后搜索到该公司会重新参与投递。",
+                "确定将「$target」移出屏蔽公司吗？移出后搜索到该公司会重新参与投递。",
                 fontSize = 14.sp, color = colors.secondary, lineHeight = 20.sp,
             )
         }

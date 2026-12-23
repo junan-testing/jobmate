@@ -215,7 +215,7 @@ private fun FlowStepItem(
         ) {
             Text(
                 "${index + 1}",
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (step.component != null) tint else colors.secondary,
             )
@@ -254,7 +254,7 @@ private fun FlowStepItem(
                     )
                     Text(
                         "编辑",
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         color = tint,
                     )
@@ -274,11 +274,11 @@ private fun FlowStepItem(
                             .background(colors.card).padding(horizontal = 7.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(effective.type.label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = tint)
+                        Text(effective.type.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = tint)
                         Spacer(Modifier.width(5.dp))
                         Text(
                             effective.value,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = colors.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -476,20 +476,19 @@ fun AutomationComponentsScreen(data: LoadedData, onBack: () -> Unit) {
                         }
                     }
                     IosDivider(inset = 14.dp)
-                    Row(
+                    Column(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         flowRounds.forEachIndexed { roundIndex, steps ->
                             val roundShape = RoundedCornerShape(13.dp)
                             val roundModifier = if (flowRounds.size > 1) {
-                                Modifier.weight(1f).clip(roundShape)
+                                Modifier.fillMaxWidth().clip(roundShape)
                                     .background(colors.fill.copy(alpha = 0.55f))
                                     .border(1.dp, colors.separator.copy(alpha = 0.65f), roundShape)
                                     .padding(8.dp)
                             } else {
-                                Modifier.weight(1f)
+                                Modifier.fillMaxWidth()
                             }
                             Column(
                                 roundModifier,

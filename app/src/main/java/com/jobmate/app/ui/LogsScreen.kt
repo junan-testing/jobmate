@@ -39,6 +39,7 @@ import com.jobmate.app.ui.components.IosCard
 import com.jobmate.app.ui.components.IosDialog
 import com.jobmate.app.ui.components.IosPill
 import com.jobmate.app.ui.components.IosSearchField
+import com.jobmate.app.ui.components.IosSegmented
 import com.jobmate.app.ui.components.SubNav
 import com.jobmate.app.ui.theme.Ios
 import kotlinx.coroutines.launch
@@ -51,8 +52,12 @@ fun LogsScreen(data: LoadedData, onBack: () -> Unit) {
     val colors = Ios.colors
     var confirmClear by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var levelFilter by rememberSaveable { mutableStateOf("ALL") }
+    val levelOptions = listOf("ALL", "ERROR", "WARN", "INFO")
+    val levelLabels = listOf("全部", "ERROR", "WARN", "INFO")
 
     val filteredLogs = data.logs.filter { log ->
+        if (levelFilter != "ALL" && log.level != levelFilter) return@filter false
         val accountName = data.account(log.accountId)?.nickname.orEmpty()
         fuzzyMatchQuery(
             listOf(log.level, log.message, accountName, Formatters.dateTime(log.ts)).joinToString(" "),
@@ -77,7 +82,13 @@ fun LogsScreen(data: LoadedData, onBack: () -> Unit) {
                 placeholder = "搜索日志内容、级别或账号",
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
             )
-            if (query.isNotBlank()) {
+            IosSegmented(
+                options = levelLabels,
+                selectedIndex = levelOptions.indexOf(levelFilter).coerceAtLeast(0),
+                onSelect = { levelFilter = levelOptions[it] },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            if (query.isNotBlank() || levelFilter != "ALL") {
                 Text(
                     "找到 ${filteredLogs.size} 条日志",
                     fontSize = 11.sp,
@@ -140,7 +151,7 @@ fun LogsScreen(data: LoadedData, onBack: () -> Unit) {
             confirmText = "清空",
             destructive = true,
         ) {
-            Text("将清空本机保存的全部自动化日志。", fontSize = 14.sp, color = colors.secondary)
+            Text("将清空本机保存的全部运行日志。", fontSize = 14.sp, color = colors.secondary)
         }
     }
 }

@@ -39,9 +39,9 @@ fun DataPrivacyScreen(onBack: () -> Unit) {
         ) {
             Text(
                 "本页面说明海投助手的本地数据存储、系统权限用途、数据删除方式以及自动化功能的边界。",
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 color = colors.secondary,
-                lineHeight = 19.sp,
+                lineHeight = 22.sp,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
             )
 
@@ -51,7 +51,7 @@ fun DataPrivacyScreen(onBack: () -> Unit) {
                 points = listOf(
                     PrivacyPoint(
                         "保存范围",
-                        "账号登记信息、会话、消息、投递记录、海投任务、已投公司名单、话术模板、变量、筛选方案和自动化日志。",
+                        "账号登记信息、会话、消息、投递记录、海投任务、已投公司名单、话术模板、变量、筛选方案和运行日志。",
                     ),
                     PrivacyPoint(
                         "账号密码",
@@ -112,7 +112,7 @@ fun DataPrivacyScreen(onBack: () -> Unit) {
                 points = listOf(
                     PrivacyPoint(
                         "界面适配",
-                        "平台页面改版可能导致定位失效，可在「自动化组件」调整定位，并在「自动化日志」查看失败原因。",
+                        "平台页面改版可能导致定位失效，可在「定位组件」调整定位，并在「运行日志」查看失败原因。",
                     ),
                     PrivacyPoint(
                         "任务暂停",
@@ -147,9 +147,9 @@ private fun PrivacySection(
         )
         Text(
             subtitle,
-            fontSize = 12.sp,
+            fontSize = 14.sp,
             color = colors.secondary,
-            lineHeight = 18.sp,
+            lineHeight = 20.sp,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
         )
         IosCard {
@@ -168,9 +168,9 @@ private fun PrivacySection(
                             )
                             Text(
                                 point.body,
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
                                 color = colors.secondary,
-                                lineHeight = 19.sp,
+                                lineHeight = 22.sp,
                                 modifier = Modifier.padding(top = 3.dp),
                             )
                         }

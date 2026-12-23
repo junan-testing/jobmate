@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -88,6 +89,7 @@ fun MessagesScreen(
     val context = LocalContext.current
     val colors = Ios.colors
     var syncing by remember { mutableStateOf(false) }
+    var advancedFilters by rememberSaveable { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     val todayKey = FollowUpPolicy.dayKey(now)
 
@@ -167,21 +169,50 @@ fun MessagesScreen(
                     selectedIndex = filter,
                     onSelect = { onFilterChange(it) },
                 )
-                PlatformFilterBar(
-                    selected = platformFilter,
-                    onSelect = { onPlatformFilterChange(it) },
-                )
-                if (filter != 3) {
-                    val dateOptions = if (filter == 2) {
-                        DateRangeFilter.labels.dropLast(1)
-                    } else {
-                        DateRangeFilter.labels
+                val platformLabel = listOf("全部平台", "BOSS直聘", "智联招聘").getOrElse(platformFilter) { "全部平台" }
+                val summary = buildString {
+                    append(platformLabel)
+                    if (filter != 3) {
+                        append(" · ")
+                        append(DateRangeFilter.labels.getOrElse(effectiveDateFilter) { "不限" })
                     }
-                    IosDateFilterBar(
-                        selected = effectiveDateFilter,
-                        onSelect = onDateFilterChange,
-                        options = dateOptions,
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(summary, fontSize = 13.sp, color = colors.secondary, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                            .clickable { advancedFilters = !advancedFilters }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (advancedFilters) "收起筛选" else "筛选",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.accentText,
+                        )
+                    }
+                }
+                if (advancedFilters) {
+                    PlatformFilterBar(
+                        selected = platformFilter,
+                        onSelect = { onPlatformFilterChange(it) },
                     )
+                    if (filter != 3) {
+                        val dateOptions = if (filter == 2) {
+                            DateRangeFilter.labels.dropLast(1)
+                        } else {
+                            DateRangeFilter.labels
+                        }
+                        IosDateFilterBar(
+                            selected = effectiveDateFilter,
+                            onSelect = onDateFilterChange,
+                            options = dateOptions,
+                        )
+                    }
                 }
             }
         }
@@ -263,7 +294,7 @@ private fun PlatformBadge(platform: Platform, accountName: String) {
         Spacer(Modifier.width(4.dp))
         Text(
             text = label,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = tint,
             maxLines = 1,
@@ -281,7 +312,7 @@ private fun PlatformFilterBar(selected: Int, onSelect: (Int) -> Unit) {
         Triple(Platform.ZHAOPIN, "智联招聘", Color(0xFF2B7BFF)),
     )
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().heightIn(min = 44.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -319,7 +350,7 @@ private fun MessageFilterBar(
 ) {
     val colors = Ios.colors
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         labels.forEachIndexed { index, label ->
@@ -382,8 +413,8 @@ private fun ConversationCard(
     val company = sanitizeJobText(conv.company)
     val jobTitle = sanitizeJobText(conv.jobTitle)
     val salary = sanitizeJobText(conv.salary)
-    val subtitle = listOf(company, jobTitle).filter { it.isNotBlank() }.joinToString(" · ")
-        .ifBlank { "公司信息未同步" }
+    val subtitle = listOf(conv.platform.label, company, jobTitle).filter { it.isNotBlank() }
+        .joinToString(" · ").ifBlank { "公司信息未同步" }
 
     Surface(
         onClick = onClick,
@@ -470,8 +501,6 @@ private fun ConversationCard(
                         Spacer(Modifier.width(6.dp))
                         Text("已追聊 ${conv.followCount} 次", fontSize = 11.sp, color = colors.secondary)
                     }
-                    Spacer(Modifier.weight(1f))
-                    PlatformBadge(conv.platform, accountName)
                 }
             }
         }

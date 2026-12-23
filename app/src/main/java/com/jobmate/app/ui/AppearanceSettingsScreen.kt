@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -107,7 +108,7 @@ private fun ModePreviewCard(
             Modifier.fillMaxWidth().height(96.dp).clip(shape)
                 .border(
                     width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) colors.blue else colors.separator,
+                    color = if (selected) colors.accentText else colors.separator,
                     shape = shape,
                 )
                 .background(colors.card)
@@ -129,7 +130,7 @@ private fun ModePreviewCard(
             mode.label,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.blue else colors.secondary,
+            color = if (selected) colors.accentText else colors.secondary,
         )
     }
 }
@@ -178,7 +179,7 @@ private fun IconStylePreview(
             Modifier.fillMaxWidth().height(96.dp).clip(shape)
                 .border(
                     width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) colors.blue else colors.separator,
+                    color = if (selected) colors.accentText else colors.separator,
                     shape = shape,
                 )
                 .background(colors.card)
@@ -198,7 +199,7 @@ private fun IconStylePreview(
             style.label,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.blue else colors.secondary,
+            color = if (selected) colors.accentText else colors.secondary,
             maxLines = 1,
         )
     }
@@ -278,24 +279,24 @@ private fun PanelStylePreview(alpha: Float, primary: Int) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "海投助手",
-                    fontSize = 8.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF111827),
                     modifier = Modifier.weight(1f),
                 )
-                Text("收起", fontSize = 6.5.sp, color = Color(0xFF6B7280))
+                Text("收起", fontSize = 11.sp, color = Color(0xFF6B7280))
             }
             Spacer(Modifier.height(6.dp))
             Text(
                 "已投递 12/40（30%）",
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF111827),
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
                 "投递：测试工程师",
-                fontSize = 6.5.sp,
+                fontSize = 11.sp,
                 color = Color(0xFF6B7280),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -314,7 +315,7 @@ private fun PanelStylePreview(alpha: Float, primary: Int) {
                     .background(primaryColor),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("暂停", fontSize = 7.sp, fontWeight = FontWeight.SemiBold, color = onPrimary)
+                Text("暂停", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = onPrimary)
             }
             Spacer(Modifier.height(5.dp))
             Box(
@@ -323,7 +324,7 @@ private fun PanelStylePreview(alpha: Float, primary: Int) {
             )
             Text(
                 "退出当前任务",
-                fontSize = 7.sp,
+                fontSize = 11.sp,
                 color = Color(0xFFD92B21),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -449,7 +450,7 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                                     palette.label,
                                     fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected) colors.blue else colors.secondary,
+                                    color = if (selected) colors.accentText else colors.secondary,
                                 )
                             }
                         }
@@ -487,7 +488,7 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                                 "自定义",
                                 fontSize = 12.sp,
                                 fontWeight = if (customPaletteSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (customPaletteSelected) colors.blue else colors.secondary,
+                                color = if (customPaletteSelected) colors.accentText else colors.secondary,
                             )
                         }
                     }
@@ -514,7 +515,7 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                 }
             }
 
-            SectionHeader("功能图标", Modifier.padding(start = 16.dp))
+            SectionHeader("图标样式", Modifier.padding(start = 16.dp))
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -526,7 +527,7 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                         onClick = {
                             scope.launch {
                                 app.store.setIconStyle(style)
-                                context.toast("功能图标已切换为${style.label}")
+                                context.toast("图标样式已切换为${style.label}")
                             }
                         },
                         modifier = Modifier.weight(1f),
@@ -569,18 +570,19 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("20%", fontSize = 10.sp, color = colors.secondary)
-                            Text("100%", fontSize = 10.sp, color = colors.secondary)
+                            Text("20%", fontSize = 11.sp, color = colors.secondary)
+                            Text("100%", fontSize = 11.sp, color = colors.secondary)
                         }
                         if (data.themeConfig.bubbleAlpha != null) {
-                            Text(
-                                "恢复默认",
-                                fontSize = 11.sp, color = colors.red,
-                                modifier = Modifier.clickable {
+                            Box(
+                                Modifier.heightIn(min = 44.dp).clickable {
                                     bubbleAlpha = 1f
                                     scope.launch { app.store.setBubbleAlpha(1f) }
-                                }.padding(top = 2.dp),
-                            )
+                                },
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text("恢复默认", fontSize = 13.sp, color = colors.red)
+                            }
                         }
                     }
                 }
@@ -616,18 +618,19 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("20%", fontSize = 10.sp, color = colors.secondary)
-                            Text("100%", fontSize = 10.sp, color = colors.secondary)
+                            Text("20%", fontSize = 11.sp, color = colors.secondary)
+                            Text("100%", fontSize = 11.sp, color = colors.secondary)
                         }
                         if (data.themeConfig.panelAlpha != null) {
-                            Text(
-                                "恢复默认",
-                                fontSize = 11.sp, color = colors.red,
-                                modifier = Modifier.clickable {
+                            Box(
+                                Modifier.heightIn(min = 44.dp).clickable {
                                     panelAlpha = 1f
                                     scope.launch { app.store.setPanelAlpha(1f) }
-                                }.padding(top = 2.dp),
-                            )
+                                },
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text("恢复默认", fontSize = 13.sp, color = colors.red)
+                            }
                         }
                     }
                 }
@@ -638,7 +641,7 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
             )
             Text(
-                "明暗影响整个界面配色；配色决定按钮、选中态与进度条的主色；功能图标用于列表与底部导航图标。",
+                "明暗影响整个界面配色；配色决定按钮、选中态与进度条的主色；图标样式用于列表与底部导航的着色风格。",
                 fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
@@ -694,7 +697,7 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                         .padding(12.dp),
                 ) {
                     Column(Modifier.align(Alignment.BottomStart)) {
-                        Text("当前颜色", fontSize = 10.sp, color = onPreview.copy(alpha = 0.72f))
+                        Text("当前颜色", fontSize = 11.sp, color = onPreview.copy(alpha = 0.72f))
                         Text(
                             themeColorHex(previewArgB),
                             fontSize = 16.sp,

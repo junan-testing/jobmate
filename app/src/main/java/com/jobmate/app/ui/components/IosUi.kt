@@ -71,7 +71,7 @@ import com.jobmate.app.ui.theme.LocalAppIconStyle
 fun StyledFeatureIcon(icon: ImageVector, tint: Color? = null, modifier: Modifier = Modifier) {
     val colors = Ios.colors
     val style = LocalAppIconStyle.current
-    val color = tint ?: colors.blue
+    val color = tint ?: colors.accentText
     when (style) {
         AppIconStyle.MINIMAL_GEOMETRIC -> Icon(
             icon,
@@ -293,8 +293,8 @@ fun IosSegmented(
 ) {
     val colors = Ios.colors
     Row(
-        modifier = modifier.fillMaxWidth().height(34.dp)
-            .clip(RoundedCornerShape(9.dp)).background(colors.fill).padding(2.dp),
+        modifier = modifier.fillMaxWidth().height(44.dp)
+            .clip(RoundedCornerShape(12.dp)).background(colors.fill).padding(3.dp),
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
@@ -302,8 +302,7 @@ fun IosSegmented(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .then(if (selected) Modifier.shadow(1.dp, RoundedCornerShape(7.dp)) else Modifier)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(if (selected) colors.card else Color.Transparent)
                     .clickable { onSelect(index) },
                 contentAlignment = Alignment.Center,
@@ -331,7 +330,7 @@ fun IosPill(
 ) {
     var modifier1 = modifier.clip(RoundedCornerShape(6.dp)).background(background ?: color.copy(alpha = 0.13f))
     if (outline) modifier1 = modifier1.border(0.5.dp, color.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
-    val displayColor = if (color == Ios.colors.blue) Ios.colors.accentText else color
+    val displayColor = if (color == Ios.colors.accentText) Ios.colors.accentText else color
     Box(modifier1.padding(horizontal = 7.dp, vertical = 2.dp)) {
         Text(text, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = displayColor, maxLines = 1)
     }
@@ -394,7 +393,7 @@ fun IosIconButton(
     size: Dp = 36.dp,
     background: Boolean = true,
 ) {
-    val color = tint ?: Ios.colors.blue
+    val color = tint ?: Ios.colors.accentText
     // 外层保证 44x44 触控区，内层保持视觉尺寸
     Box(modifier.minimumInteractiveComponentSize().size(44.dp), contentAlignment = Alignment.Center) {
         Box(
@@ -675,7 +674,7 @@ fun IosTabBar(
                             Icon(tab.icon, contentDescription = tab.label, tint = iconTint, modifier = Modifier.size(23.dp))
                         }
                         Spacer(Modifier.height(1.dp))
-                        Text(tab.label, fontSize = 10.sp, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                        Text(tab.label, fontSize = 11.sp, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                     }
                 }
             }

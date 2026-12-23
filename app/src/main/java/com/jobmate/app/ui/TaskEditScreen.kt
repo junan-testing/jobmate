@@ -290,7 +290,7 @@ fun TaskEditScreen(
             confirmText = "完成",
         ) {
             if (accounts.isEmpty()) {
-                Text("暂无账号，请先到「设置 → 账号」中添加。", fontSize = 14.sp, color = colors.secondary)
+                Text("暂无账号，请先到「设置 → 招聘账号」中添加。", fontSize = 14.sp, color = colors.secondary)
             }
             accounts.forEach { acc ->
                 IosRow(

@@ -129,7 +129,7 @@ private fun FirstRunInitDialog(
                 Spacer(Modifier.height(16.dp))
                 if (running) {
                     CircularProgressIndicator(
-                        color = colors.blue,
+                        color = colors.accentText,
                         strokeWidth = 3.dp,
                         modifier = Modifier.size(36.dp),
                     )

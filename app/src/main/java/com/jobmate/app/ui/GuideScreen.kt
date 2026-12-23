@@ -119,7 +119,6 @@ fun GuideScreen(
             GuideBubblePrompt(
                 step = step,
                 total = guideTitles.size,
-                title = guideTitles[step],
                 tip = guideTips[step],
                 onPrev = { if (step > 0) goTo(step - 1) },
                 onNext = {
@@ -180,8 +179,8 @@ fun GuideScreen(
                 )
                 Text(
                     "从系统设置返回后自动刷新权限状态。",
-                    fontSize = 10.5.sp,
-                    color = colors.tertiary,
+                    fontSize = 11.sp,
+                    color = colors.secondary,
                     lineHeight = 16.sp,
                     modifier = Modifier.padding(start = 24.dp, top = 6.dp),
                 )
@@ -195,12 +194,12 @@ fun GuideScreen(
                 GuideStepHeader("02", "添加招聘账号", "确保账号与招聘 App 当前登录状态一致")
                 GuidePoint(
                     "登记并检测登录",
-                    "在「设置 → 账号」添加账号，登录后在账号页点击「检测登录」。",
+                    "在「设置 → 招聘账号」添加账号，登录后在账号页点击「检测登录」。",
                 )
                 Text(
                     "界面操作演示 · 设置 / 账号 / 检测登录",
-                    fontSize = 10.sp,
-                    color = colors.tertiary,
+                    fontSize = 11.sp,
+                    color = colors.secondary,
                     modifier = Modifier.padding(start = 29.dp, top = 9.dp),
                 )
                 GuideDemo(
@@ -210,7 +209,7 @@ fun GuideScreen(
                         {
                             MockTitle("← 设置")
                             MockRow("账号", hot = true, trailing = "›")
-                            MockRow("自动化日志", trailing = "›")
+                            MockRow("运行日志", trailing = "›")
                         },
                         {
                             MockTitle("← 账号")
@@ -239,8 +238,8 @@ fun GuideScreen(
                 )
                 Text(
                     "界面操作演示 · 海投 / 新建任务 / 开始运行",
-                    fontSize = 10.sp,
-                    color = colors.tertiary,
+                    fontSize = 11.sp,
+                    color = colors.secondary,
                     modifier = Modifier.padding(start = 29.dp, top = 9.dp),
                 )
                 GuideDemo(
@@ -281,8 +280,8 @@ fun GuideScreen(
                 )
                 Text(
                     "界面操作演示 · 消息同步 / 待追聊 / 追聊规则",
-                    fontSize = 10.sp,
-                    color = colors.tertiary,
+                    fontSize = 11.sp,
+                    color = colors.secondary,
                     modifier = Modifier.padding(start = 29.dp, top = 9.dp),
                 )
                 GuideDemo(
@@ -313,7 +312,7 @@ fun GuideScreen(
             Text(
                 "数据与隐私已移至「设置 → 数据与隐私」独立页面。",
                 fontSize = 11.sp,
-                color = colors.tertiary,
+                color = colors.secondary,
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
             )
@@ -326,7 +325,6 @@ fun GuideScreen(
 private fun GuideBubblePrompt(
     step: Int,
     total: Int,
-    title: String,
     tip: String,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -339,24 +337,16 @@ private fun GuideBubblePrompt(
                 .border(1.dp, colors.separator, shape).padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("页面引导", fontSize = 10.5.sp, color = colors.tertiary)
+                Text("页面引导", fontSize = 11.sp, color = colors.secondary)
                 Spacer(Modifier.weight(1f))
-                Text("${step + 1} / $total", fontSize = 10.5.sp, color = colors.tertiary)
+                Text("${step + 1} / $total", fontSize = 11.sp, color = colors.secondary)
             }
-            Text(
-                title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.text,
-                letterSpacing = (-0.1).sp,
-                modifier = Modifier.padding(top = 9.dp),
-            )
             Text(
                 tip,
                 fontSize = 12.sp,
                 color = colors.secondary,
                 lineHeight = 18.sp,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 9.dp),
             )
             Box(
                 Modifier.fillMaxWidth().padding(top = 13.dp).height(3.dp)
@@ -379,7 +369,7 @@ private fun GuideBubblePrompt(
                     Text(
                         "上一步",
                         fontSize = 12.sp,
-                        color = if (step > 0) colors.secondary else colors.tertiary.copy(alpha = 0.35f),
+                        color = if (step > 0) colors.secondary else colors.secondary.copy(alpha = 0.35f),
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -482,7 +472,7 @@ private fun GuideStepCard(
 private fun GuideStepHeader(index: String, title: String, subtitle: String) {
     val colors = Ios.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(index, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.blue)
+        Text(index, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.accentText)
         Spacer(Modifier.size(9.dp))
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
     }
@@ -519,7 +509,7 @@ private fun GuidePermissionRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
-            Text(desc, fontSize = 10.5.sp, color = colors.secondary, lineHeight = 15.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(desc, fontSize = 11.sp, color = colors.secondary, lineHeight = 15.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Spacer(Modifier.size(8.dp))
         Box(
@@ -533,7 +523,7 @@ private fun GuidePermissionRow(
                 if (granted) "已开启" else "去开启",
                 fontSize = 11.5.sp,
                 fontWeight = if (granted) FontWeight.Normal else FontWeight.SemiBold,
-                color = if (granted) colors.green else colors.blue,
+                color = if (granted) colors.green else colors.accentText,
             )
         }
     }
@@ -598,14 +588,14 @@ private fun MockRow(text: String, hot: Boolean = false, trailing: String = "") {
     ) {
         Text(
             text,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             color = if (hot) colors.text else colors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (trailing.isNotBlank()) {
-            Text(trailing, fontSize = 10.sp, color = if (hot) colors.blue else colors.tertiary)
+            Text(trailing, fontSize = 11.sp, color = if (hot) colors.accentText else colors.secondary)
         }
     }
 }
@@ -616,7 +606,7 @@ private fun MockInput(text: String) {
     val shape = RoundedCornerShape(7.dp)
     Text(
         text,
-        fontSize = 9.sp,
+        fontSize = 11.sp,
         color = colors.secondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -637,7 +627,7 @@ private fun MockButton(text: String, primary: Boolean = true) {
     ) {
         Text(
             text,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (primary) Color.White else colors.secondary,
         )
@@ -655,7 +645,7 @@ private fun MockChips(labels: List<String>, selected: Int) {
             val on = index == selected
             Text(
                 label,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 color = if (on) Color.White else colors.secondary,
                 maxLines = 1,
                 modifier = Modifier.clip(RoundedCornerShape(999.dp))
