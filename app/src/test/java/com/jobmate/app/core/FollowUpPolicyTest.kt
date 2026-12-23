@@ -22,6 +22,7 @@ class FollowUpPolicyTest {
     private fun conv(
         lastOutboundAt: Long = ts("2026-12-20", "10:00"),
         appliedAt: Long = 0,
+        lastMessage: String = "您好，我有相关工作经验",
         followCount: Int = 0,
         lastFollowAt: Long = 0,
         followedOn: String? = null,
@@ -31,6 +32,7 @@ class FollowUpPolicyTest {
     ) = Conversation(
         id = 1, accountId = 1, platform = Platform.BOSS, hrName = "张女士",
         company = "某某科技", jobTitle = "Android 开发",
+        lastMessage = lastMessage,
         lastOutboundAt = lastOutboundAt, appliedAt = appliedAt,
         followCount = followCount, lastFollowAt = lastFollowAt, followedOn = followedOn,
         replyState = replyState, lastInboundAt = lastInboundAt, archived = archived,
@@ -40,6 +42,13 @@ class FollowUpPolicyTest {
     fun eligibleAfterDelayWithinWindow() {
         val decision = FollowUpPolicy.decide(conv(), rule, ts("2026-12-21", "10:00"), zone)
         assertTrue(decision.reason, decision.eligible)
+    }
+
+    @Test
+    fun conversationWithoutAnyMessageIsNotEligible() {
+        val decision = FollowUpPolicy.decide(conv(lastMessage = ""), rule, ts("2026-12-21", "10:00"), zone)
+        assertFalse(decision.eligible)
+        assertEquals("暂无会话消息", decision.reason)
     }
 
     @Test

@@ -398,9 +398,15 @@ class BossAdapter : PlatformAdapter {
         }
 
         suspend fun parseVisible(): List<ScannedConversation> {
+            val elements = driver.allElements()
+            // 当前版本每条会话是一个完整文本节点（姓名 · 公司 | 职位 · 薪资 · 状态 · 预览），
+            // 优先按整行解析，避免按纵坐标拼字段时把相邻行的公司错配给另一个 HR。
+            val mergedLines = ConversationListParser.parseMergedTexts(elements.map { it.text })
+            if (mergedLines.isNotEmpty()) {
+                return mergedLines.distinctBy { it.hrName + "|" + it.company }
+            }
             val rows = driver.listRows()
             val fromRows = ConversationListParser.parseRows(rows)
-            val elements = driver.allElements()
             // BOSS 消息页的无障碍节点把每行拆成多个字段（姓名/公司|职位/薪资/时间/状态/预览各占一个节点），
             // 按屏幕纵坐标把节点聚成“行”再解析。
             val grouped = ArrayList<List<String>>()
@@ -419,9 +425,7 @@ class BossAdapter : PlatformAdapter {
             }
             if (current.isNotEmpty()) grouped.add(current)
             val fromFields = ConversationListParser.parseBossFieldRows(grouped)
-            // 兼容整段合并文案（“… · 公司 | 职位 · 薪资 · [已读] · 预览”）
-            val merged = ConversationListParser.parseMergedTexts(elements.map { it.text })
-            return (fromFields + fromRows + merged).distinctBy { it.hrName + "|" + it.company }
+            return (fromFields + fromRows).distinctBy { it.hrName + "|" + it.company }
         }
 
         // 只同步聊天列表的「全部」分类，不切换其他分类
@@ -502,41 +506,85 @@ class BossAdapter : PlatformAdapter {
     override suspend fun openConversation(driver: UiDriver, conv: Conversation): Boolean {
         driver.launchApp(platform.packageName)
         driver.waitForPackage(platform.packageName, 8000)
-        driver.sleep(1100)
+        driver.sleep(900)
+        // 退出当前聊天/搜索结果页，回到带底部标签的主页面
+        var guard = 0
+        while (guard < 6 && driver.findElements(UiSelector(text = "职位"), 1).isEmpty()) {
+            driver.pressBack()
+            driver.sleep(450)
+            guard++
+            if (driver.currentPackage() != platform.packageName) {
+                driver.launchApp(platform.packageName)
+                driver.waitForPackage(platform.packageName, 8000)
+                driver.sleep(700)
+            }
+        }
         if (!driver.waitAndClick(Sel.tabMsgs, 9000)) return false
         driver.sleep(800)
-        // 追聊/发消息：进入聊天页后默认就是「全部」分类，不要点击任何分类标签
-        // （顶部标签栏可横向滚动，误点/滚动会切到新招呼、仅沟通、有交换、有面试等分类）。
-        // 只在默认的「全部」分类中把会话列表回到顶部，然后向下逐页查找。
-        repeat(4) {
-            driver.swipeVertical(up = false)
-            driver.sleep(150)
+        // 不点击任何分类标签：先回到列表顶部露出搜索框，再用消息页自带搜索查找
+        // 当前会话可能停在很靠下的位置（会话多时页面很长），必须一直回到列表顶部再重新查找
+        var previousSignature = ""
+        var topTries = 0
+        while (topTries < 40) {
+            val signature = driver.allElements().filter { it.text.isNotBlank() }
+                .map { it.text }.sorted().joinToString("\n")
+            if (signature == previousSignature) break
+            previousSignature = signature
+            if (!driver.scrollBackward()) break
+            driver.sleep(200)
+            topTries++
         }
-        // 消息列表加载可能较慢：先轮询等待名字出现，再滚动查找
-        var found: UiElement? = null
-        var waitTries = 0
-        while (found == null && waitTries < 12) {
-            found = findConversationElement(driver, conv)
-            if (found == null) { driver.sleep(350); waitTries++ }
+        val name = conv.hrName.trim()
+        if (name.isEmpty()) return false
+        // 1. 先打开搜索框并搜索 HR 姓名
+        var searchEntry = driver.findElements(UiSelector(className = "EditText"), 6).firstOrNull()
+        if (searchEntry == null) {
+            // 搜索入口不是 EditText 时，轻点聊天页顶部搜索区域打开搜索页
+            driver.tapAtFraction(0.5f, 0.095f)
+            driver.sleep(700)
+            searchEntry = driver.findElements(UiSelector(className = "EditText"), 6).firstOrNull()
         }
+        if (searchEntry == null) return false
+        if (!driver.clickElement(searchEntry)) return false
+        driver.sleep(650)
+        val searchInput = driver.findElements(UiSelector(className = "EditText"), 6).firstOrNull()
+            ?: return false
+        var typed = driver.typeElement(searchInput, name, submit = true)
+        if (!typed) {
+            val again = driver.findElements(UiSelector(className = "EditText"), 6).firstOrNull()
+                ?: return false
+            typed = driver.typeElement(again, name, submit = true)
+        }
+        if (!typed) return false
+        driver.sleep(900)
+        // 2. 搜索 HR 姓名后，必须再核对公司名称一致才进入会话，避免同名 HR 错配
+        val companyKey = conv.company.trim().removeSuffix("...").removeSuffix("…").take(6)
+        var result: UiElement? = null
         var tries = 0
-        while (found == null && tries < 20) {
-            // 聊天页顶部还有可横向滚动的分类栏，不能用 ACTION_SCROLL_FORWARD（可能滚到分类栏）；
-            // 必须用纵向手势滑动当前会话列表，且全程保持在「全部」分类
-            if (!driver.swipeVertical(up = true)) break
-            driver.sleep(450)
-            found = findConversationElement(driver, conv)
-            tries++
+        while (result == null && tries < 8) {
+            val candidates = driver.findElements(UiSelector(textContains = name), 20)
+                .filter { el ->
+                    val cls = el.className.orEmpty()
+                    !cls.contains("EditText") &&
+                        (el.text.contains(name) || el.desc.contains(name))
+                }
+            result = if (companyKey.length >= 2) {
+                candidates.firstOrNull { el ->
+                    el.text.contains(companyKey) || el.desc.contains(companyKey)
+                }
+            } else {
+                candidates.firstOrNull()
+            }
+            if (result == null) {
+                driver.sleep(400)
+                tries++
+            }
         }
-        if (found == null) return false
-        if (!driver.clickElement(found)) return false
+        if (result == null) return false
+        if (!driver.clickElement(result)) return false
         driver.sleep(1000)
         return driver.waitAny(listOf(Sel.chatInputId, editTextSelector()), 4500)
     }
-
-    private suspend fun findConversationElement(driver: UiDriver, conv: Conversation) =
-        driver.findElements(UiSelector(text = conv.hrName), 3).firstOrNull()
-            ?: driver.findElements(UiSelector(textContains = conv.hrName), 3).firstOrNull()
 
     override suspend fun sendText(driver: UiDriver, conv: Conversation, text: String): Boolean =
         driver.sendChatMessage(text, Sel.send, 0.92f to 0.62f)

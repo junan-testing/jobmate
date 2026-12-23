@@ -40,6 +40,7 @@ object FollowUpPolicy {
         if (rule == null) return FollowUpDecision(false, "未配置追聊规则")
         if (!rule.enabled) return FollowUpDecision(false, "追聊规则已关闭")
         if (conv.archived) return FollowUpDecision(false, "会话已归档")
+        if (conv.lastMessage.isBlank()) return FollowUpDecision(false, "暂无会话消息")
         if (conv.replyState != ReplyState.WAITING_REPLY) return FollowUpDecision(false, conv.replyState.label)
         if (conv.lastInboundAt > conv.lastOutboundAt) return FollowUpDecision(false, "对方已回复")
         if (followedToday(conv, now, zone)) return FollowUpDecision(false, "当天已追聊")

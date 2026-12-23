@@ -533,18 +533,27 @@ private fun TaskCard(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill),
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill)
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TaskRuleRow("每日上限", "${task.dailyCap} 个")
-                TaskRuleDivider()
-                TaskRuleRow("投递间隔", "${task.intervalMinMs / 1000}–${task.intervalMaxMs / 1000} 秒")
-                TaskRuleDivider()
-                TaskRuleRow("跳过 / 失败", "${task.skipped} / ${task.failed}")
-                if (task.lastRunAt > 0) {
-                    TaskRuleDivider()
-                    TaskRuleRow("上次运行", Formatters.dateTime(task.lastRunAt))
-                }
+                TaskRuleMetric("每日上限", "${task.dailyCap} 个", Modifier.weight(1f))
+                Box(Modifier.width(0.5.dp).height(28.dp).background(colors.separator))
+                TaskRuleMetric(
+                    "投递间隔",
+                    "${task.intervalMinMs / 1000}–${task.intervalMaxMs / 1000} 秒",
+                    Modifier.weight(1.35f),
+                )
+                Box(Modifier.width(0.5.dp).height(28.dp).background(colors.separator))
+                TaskRuleMetric("跳过 / 失败", "${task.skipped} / ${task.failed}", Modifier.weight(1.1f))
+            }
+            if (task.lastRunAt > 0) {
+                Text(
+                    "上次运行 · ${Formatters.dateTime(task.lastRunAt)}",
+                    fontSize = 11.sp, color = colors.secondary,
+                    modifier = Modifier.padding(start = 2.dp, top = 6.dp),
+                )
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -581,30 +590,20 @@ private fun TaskCard(
 }
 
 @Composable
-private fun TaskRuleRow(label: String, value: String) {
+private fun TaskRuleMetric(label: String, value: String, modifier: Modifier = Modifier) {
     val colors = Ios.colors
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, fontSize = 12.sp, color = colors.secondary, modifier = Modifier.weight(1f))
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, fontSize = 10.sp, color = colors.secondary, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
         Text(
             value,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             color = colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-@Composable
-private fun TaskRuleDivider() {
-    Box(
-        Modifier.fillMaxWidth().padding(start = 12.dp).height(0.5.dp)
-            .background(Ios.colors.separator),
-    )
 }
 
 @Composable

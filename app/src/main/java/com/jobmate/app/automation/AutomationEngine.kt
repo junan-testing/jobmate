@@ -402,6 +402,7 @@ class AutomationEngine(
         _state.value = EngineStateHolder.ViewState(true, 0, "定时追聊", "待追聊 ${due.size} 条")
         var sent = 0
         var failed = 0
+        var consecutiveSendFailures = 0
         try {
             val byAccount = due.groupBy { it.accountId }
             for ((accId, convs) in byAccount) {
@@ -436,20 +437,32 @@ class AutomationEngine(
                         freshData.customVars,
                     )
                     _state.update { it.copy(step = "追聊：${freshConv.hrName}") }
-                    val ok = runCatching {
-                        adapter.openConversation(driver, freshConv) && adapter.sendText(driver, freshConv, text)
-                    }.getOrElse { e ->
-                        store.log("ERROR", "追聊失败：${freshConv.company} · ${freshConv.hrName}：${e.message}", accId)
+                    val opened = runCatching { adapter.openConversation(driver, freshConv) }
+                        .getOrElse { e ->
+                            store.log("ERROR", "打开会话异常：${freshConv.company} · ${freshConv.hrName}：${e.message}", accId)
+                            false
+                        }
+                    if (!opened) {
+                        // 会话可能已超过平台30天可见范围或已不存在：跳过并继续处理其他待追聊会话
+                        failed++
+                        store.log("WARN", "追聊跳过：消息页「全部」中未找到会话（可能已超过30天或不存在）：${freshConv.company} · ${freshConv.hrName}", accId)
+                        _state.update { it.copy(step = "未找到会话，跳过：${freshConv.hrName}") }
+                        continue
+                    }
+                    val ok = runCatching { adapter.sendText(driver, freshConv, text) }.getOrElse { e ->
+                        store.log("ERROR", "追聊发送失败：${freshConv.company} · ${freshConv.hrName}：${e.message}", accId)
                         false
                     }
                     if (ok) {
+                        consecutiveSendFailures = 0
                         store.markFollowed(freshConv.id, text, System.currentTimeMillis(), "FOLLOW_UP")
                         sent++
                         store.log("INFO", "已追聊：${freshConv.company} · ${freshConv.hrName}", accId)
                     } else {
                         failed++
+                        consecutiveSendFailures++
                         store.log("WARN", "追聊失败：${freshConv.company} · ${freshConv.hrName}", accId)
-                        if (failed >= 2) throw AutomationException("连续追聊失败，已暂停")
+                        if (consecutiveSendFailures >= 2) throw AutomationException("连续追聊失败，已暂停")
                     }
                     val wait = LoopMath.nextDelay(6000, 12000)
                     var slept = 0L

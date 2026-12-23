@@ -1495,6 +1495,18 @@ class DataStore(context: Context) {
             arrayOf(accountId.toString(), hrName, company),
         ).use { c -> if (c.moveToFirst()) return c.getLong(0) }
         if (company.isNotBlank()) {
+            // 平台列表可能把公司名截断（如“广州星火无限游戏科...”），按前缀匹配已有会话，避免重复或错配
+            db.rawQuery(
+                "SELECT id, company FROM conversations WHERE account_id=? AND hr_name=? ORDER BY last_message_at DESC",
+                arrayOf(accountId.toString(), hrName),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val stored = c.getString(1).orEmpty()
+                    if (stored.isNotBlank() && companyEquals(stored, company)) {
+                        return c.getLong(0)
+                    }
+                }
+            }
             db.rawQuery(
                 "SELECT id FROM conversations WHERE account_id=? AND hr_name=? AND company='' ORDER BY last_message_at DESC LIMIT 1",
                 arrayOf(accountId.toString(), hrName),
