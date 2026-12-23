@@ -320,7 +320,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             layoutParams = LinearLayout.LayoutParams(panelWidth, LinearLayout.LayoutParams.WRAP_CONTENT)
             setPadding(px(14), px(12), px(14), px(12))
             background = GradientDrawable().apply {
-                setColor(Color.argb(228, 250, 252, 255))
+                setColor(Color.rgb(250, 252, 255))
                 cornerRadius = px(22).toFloat()
                 setStroke(px(1), Color.argb(110, 255, 255, 255))
             }
@@ -792,6 +792,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         }
         logo?.clearColorFilter()
         bubble?.alpha = config.bubbleAlpha ?: 1f
+        panel?.alpha = config.panelAlpha ?: 1f
         glow?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor((bubbleBg and 0x00FFFFFF) or (110 shl 24))

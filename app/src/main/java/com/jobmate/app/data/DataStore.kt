@@ -143,6 +143,7 @@ class DataStore(context: Context) {
         val themeConfig = AppThemeConfig(
             bubbleBackground = parseThemeColor(getSetting(db, ThemeColorSlot.BUBBLE_BACKGROUND.key, "")),
             bubbleAlpha = getSetting(db, "theme_bubble_alpha", "").toFloatOrNull()?.coerceIn(0.15f, 1f),
+            panelAlpha = getSetting(db, "theme_panel_alpha", "").toFloatOrNull()?.coerceIn(0.2f, 1f),
             primary = parseThemeColor(getSetting(db, ThemeColorSlot.PRIMARY.key, "")),
             unselected = parseThemeColor(getSetting(db, ThemeColorSlot.UNSELECTED.key, "")),
             inputBackground = parseThemeColor(getSetting(db, ThemeColorSlot.INPUT_BACKGROUND.key, "")),
@@ -717,6 +718,20 @@ class DataStore(context: Context) {
                 ContentValues().apply {
                     put("key", "theme_bubble_alpha")
                     put("value", alpha.coerceIn(0.15f, 1f).toString())
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        reload()
+    }
+
+    suspend fun setPanelAlpha(alpha: Float) {
+        withContext(Dispatchers.IO) {
+            helper.writableDatabase.insertWithOnConflict(
+                "settings", null,
+                ContentValues().apply {
+                    put("key", "theme_panel_alpha")
+                    put("value", alpha.coerceIn(0.2f, 1f).toString())
                 },
                 SQLiteDatabase.CONFLICT_REPLACE,
             )

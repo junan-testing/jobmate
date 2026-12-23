@@ -40,6 +40,15 @@ private data class ChangelogRelease(
 
 private val CHANGELOG = listOf(
     ChangelogRelease(
+        version = "2.10.2",
+        title = "界面与悬浮窗优化",
+        items = listOf(
+            "任务卡关键词与筛选条件支持摘要折叠，展开采用侧栏分组。",
+            "任务规则改为极简分隔样式。",
+            "悬浮窗设置改为双卡布局，新增面板不透明度与面板预览。",
+        ),
+    ),
+    ChangelogRelease(
         version = "2.10.1",
         title = "自动化组件文案精简",
         items = listOf(

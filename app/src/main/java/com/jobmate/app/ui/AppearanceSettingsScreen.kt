@@ -51,6 +51,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobmate.app.core.AppIconStyle
@@ -256,6 +258,81 @@ private fun BubbleStylePreview(alpha: Float, background: Int) {
 }
 
 @Composable
+private fun PanelStylePreview(alpha: Float, primary: Int) {
+    val shape = RoundedCornerShape(18.dp)
+    val primaryColor = Color(primary)
+    val luminance = primaryColor.red * 0.299f + primaryColor.green * 0.587f + primaryColor.blue * 0.114f
+    val onPrimary = if (luminance > 0.58f) Color(0xFF111827) else Color.White
+    Box(
+        Modifier.width(132.dp).alpha(alpha.coerceIn(0.2f, 1f)).clip(shape)
+            .background(Color(0xFFFAFCFF))
+            .border(1.dp, Color(0xFFE5E7EB), shape)
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.width(26.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF9CA3AF).copy(alpha = 0.55f)),
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "海投助手",
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF111827),
+                    modifier = Modifier.weight(1f),
+                )
+                Text("收起", fontSize = 6.5.sp, color = Color(0xFF6B7280))
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "已投递 12/40（30%）",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF111827),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "投递：测试工程师",
+                fontSize = 6.5.sp,
+                color = Color(0xFF6B7280),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
+            )
+            Spacer(Modifier.height(5.dp))
+            Box(
+                Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFFE5E7EB)),
+            ) {
+                Box(Modifier.fillMaxWidth(0.3f).fillMaxHeight().background(primaryColor))
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier.fillMaxWidth().height(17.dp).clip(RoundedCornerShape(6.dp))
+                    .background(primaryColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("暂停", fontSize = 7.sp, fontWeight = FontWeight.SemiBold, color = onPrimary)
+            }
+            Spacer(Modifier.height(5.dp))
+            Box(
+                Modifier.fillMaxWidth().height(0.5.dp)
+                    .background(Color(0xFFD1D5DB).copy(alpha = 0.7f)),
+            )
+            Text(
+                "退出当前任务",
+                fontSize = 7.sp,
+                color = Color(0xFFD92B21),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ColorSliderRow(
     label: String,
     valueText: String,
@@ -292,6 +369,9 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
     var dialogError by remember { mutableStateOf<String?>(null) }
     var bubbleAlpha by remember(data.themeConfig.bubbleAlpha) {
         mutableStateOf(data.themeConfig.bubbleAlpha ?: 1f)
+    }
+    var panelAlpha by remember(data.themeConfig.panelAlpha) {
+        mutableStateOf(data.themeConfig.panelAlpha ?: 1f)
     }
 
     val currentMode = AppThemeMode.entries.firstOrNull { it.key == data.themeConfig.themeMode } ?: AppThemeMode.SYSTEM
@@ -455,68 +535,108 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
             }
 
             SectionHeader("悬浮窗", Modifier.padding(start = 16.dp))
+            val bubbleBg = data.themeConfig.bubbleBackground
+                ?: ThemeColorSlot.BUBBLE_BACKGROUND.defaultColor
+            val overlayPrimary = data.themeConfig.primary
+                ?: ThemeColorSlot.PRIMARY.defaultColor
             IosCard(Modifier.padding(horizontal = 16.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    val bubbleBg = data.themeConfig.bubbleBackground
-                        ?: ThemeColorSlot.BUBBLE_BACKGROUND.defaultColor
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(132.dp), contentAlignment = Alignment.Center) {
                         BubbleStylePreview(alpha = bubbleAlpha, background = bubbleBg)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "气泡不透明度",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = colors.text,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text("${(bubbleAlpha * 100).toInt()}%", fontSize = 13.sp, color = colors.secondary)
-                            }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "与悬浮窗收起后的气泡样式一致",
-                                fontSize = 11.sp,
-                                color = colors.secondary,
-                                modifier = Modifier.padding(top = 4.dp),
+                                "气泡不透明度",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.text,
+                                modifier = Modifier.weight(1f),
                             )
+                            Text("${(bubbleAlpha * 100).toInt()}%", fontSize = 13.sp, color = colors.secondary)
                         }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Slider(
-                        value = bubbleAlpha,
-                        onValueChange = { bubbleAlpha = it },
-                        onValueChangeFinished = {
-                            scope.launch { app.store.setBubbleAlpha(bubbleAlpha) }
-                        },
-                        valueRange = 0.2f..1f,
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("20%", fontSize = 11.sp, color = colors.secondary)
-                        Text("100%", fontSize = 11.sp, color = colors.secondary)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "不透明度越高，气泡越清晰；100% 为完全不透明。",
-                            fontSize = 12.sp, color = colors.secondary,
-                            modifier = Modifier.weight(1f),
+                        Slider(
+                            value = bubbleAlpha,
+                            onValueChange = { bubbleAlpha = it },
+                            onValueChangeFinished = {
+                                scope.launch { app.store.setBubbleAlpha(bubbleAlpha) }
+                            },
+                            valueRange = 0.2f..1f,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("20%", fontSize = 10.sp, color = colors.secondary)
+                            Text("100%", fontSize = 10.sp, color = colors.secondary)
+                        }
                         if (data.themeConfig.bubbleAlpha != null) {
                             Text(
                                 "恢复默认",
-                                fontSize = 12.sp, color = colors.red,
+                                fontSize = 11.sp, color = colors.red,
                                 modifier = Modifier.clickable {
                                     bubbleAlpha = 1f
                                     scope.launch { app.store.setBubbleAlpha(1f) }
-                                }.padding(horizontal = 4.dp, vertical = 6.dp),
+                                }.padding(top = 2.dp),
                             )
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            IosCard(Modifier.padding(horizontal = 16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(132.dp), contentAlignment = Alignment.Center) {
+                        PanelStylePreview(alpha = panelAlpha, primary = overlayPrimary)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "面板不透明度",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.text,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("${(panelAlpha * 100).toInt()}%", fontSize = 13.sp, color = colors.secondary)
+                        }
+                        Slider(
+                            value = panelAlpha,
+                            onValueChange = { panelAlpha = it },
+                            onValueChangeFinished = {
+                                scope.launch { app.store.setPanelAlpha(panelAlpha) }
+                            },
+                            valueRange = 0.2f..1f,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("20%", fontSize = 10.sp, color = colors.secondary)
+                            Text("100%", fontSize = 10.sp, color = colors.secondary)
+                        }
+                        if (data.themeConfig.panelAlpha != null) {
+                            Text(
+                                "恢复默认",
+                                fontSize = 11.sp, color = colors.red,
+                                modifier = Modifier.clickable {
+                                    panelAlpha = 1f
+                                    scope.launch { app.store.setPanelAlpha(1f) }
+                                }.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                "不透明度越高，悬浮窗越清晰；100% 为完全不透明。",
+                fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
             Text(
                 "明暗影响整个界面配色；配色决定按钮、选中态与进度条的主色；功能图标用于列表与底部导航图标。",
                 fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,

@@ -43,6 +43,7 @@ enum class ThemeColorSlot(
 data class AppThemeConfig(
     val bubbleBackground: Int? = null,
     val bubbleAlpha: Float? = null,
+    val panelAlpha: Float? = null,
     val primary: Int? = null,
     val unselected: Int? = null,
     val inputBackground: Int? = null,

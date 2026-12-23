@@ -397,6 +397,8 @@ private fun TaskCard(
         task.executed > 0 -> colors.orange
         else -> colors.secondary
     }
+    var keywordsExpanded by rememberSaveable(task.id) { mutableStateOf(false) }
+    var filtersExpanded by rememberSaveable(task.id) { mutableStateOf(false) }
     IosCard(Modifier.padding(horizontal = 16.dp)) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -445,94 +447,34 @@ private fun TaskCard(
             val keywordList = LoopMath.parseLines(task.keywords)
             val filterChips = taskFilterChips(filterProfile)
             if (keywordList.isNotEmpty() || filterChips.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.fill)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (keywordList.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                "关键词",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.secondary,
-                            )
-                            FlowRow(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                keywordList.take(4).forEach { kw ->
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(7.dp))
-                                            .background(colors.accentFill.copy(alpha = 0.09f))
-                                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                                    ) {
-                                        Text(
-                                            kw, fontSize = 11.sp, color = colors.accentText,
-                                            fontWeight = FontWeight.Medium, maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                if (keywordList.size > 4) {
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(7.dp)).background(colors.card)
-                                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                                    ) {
-                                        Text("+${keywordList.size - 4}", fontSize = 11.sp, color = colors.secondary)
-                                    }
-                                }
-                            }
-                        }
-                        if (filterChips.isNotEmpty()) {
-                            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "筛选条件",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.secondary,
-                        )
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (filterChips.isEmpty()) {
-                                Box(
-                                    Modifier.clip(RoundedCornerShape(7.dp)).background(colors.card)
-                                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                                ) {
-                                    Text("不限条件", fontSize = 11.sp, color = colors.secondary)
-                                }
-                            } else {
-                                filterChips.take(6).forEach { chip ->
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(7.dp)).background(colors.card)
-                                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                                    ) {
-                                        Text(
-                                            chip, fontSize = 11.sp, color = colors.text,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                if (filterChips.size > 6) {
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(7.dp)).background(colors.card)
-                                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                                    ) {
-                                        Text("+${filterChips.size - 6}", fontSize = 11.sp, color = colors.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+                if (keywordList.isNotEmpty()) {
+                    TaskConfigFoldGroup(
+                        label = "关键词",
+                        count = keywordList.size,
+                        summary = keywordList.joinToString("、"),
+                        chips = keywordList,
+                        expanded = keywordsExpanded,
+                        onToggle = { keywordsExpanded = !keywordsExpanded },
+                        tint = colors.blue,
+                        keywordStyle = true,
+                    )
+                }
+                if (keywordList.isNotEmpty() && filterChips.isNotEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+                }
+                if (filterChips.isNotEmpty()) {
+                    TaskConfigFoldGroup(
+                        label = "筛选条件",
+                        count = filterChips.size,
+                        summary = filterChips.joinToString(" · "),
+                        chips = filterChips,
+                        expanded = filtersExpanded,
+                        onToggle = { filtersExpanded = !filtersExpanded },
+                        tint = colors.tertiary,
+                        keywordStyle = false,
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -547,23 +489,26 @@ private fun TaskCard(
                     fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.text,
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                TaskRuleTile("每日上限", "${task.dailyCap} 个", colors.blue, Modifier.weight(1f))
-                TaskRuleTile(
+                TaskRuleMetricA("每日上限", "${task.dailyCap} 个", colors.blue, Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(34.dp).background(colors.separator))
+                TaskRuleMetricA(
                     "投递间隔",
                     "${task.intervalMinMs / 1000}–${task.intervalMaxMs / 1000} 秒",
                     colors.green,
-                    Modifier.weight(1.25f),
+                    Modifier.weight(1.25f).padding(horizontal = 10.dp),
                 )
-                TaskRuleTile(
+                Box(Modifier.width(1.dp).height(34.dp).background(colors.separator))
+                TaskRuleMetricA(
                     "跳过 / 失败",
                     "${task.skipped} / ${task.failed}",
                     colors.orange,
-                    Modifier.weight(1f),
+                    Modifier.weight(1.05f).padding(start = 10.dp),
                 )
             }
             if (task.lastRunAt > 0) {
@@ -610,24 +555,99 @@ private fun TaskCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskRuleTile(
+private fun TaskConfigFoldGroup(
+    label: String,
+    count: Int,
+    summary: String,
+    chips: List<String>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    tint: Color,
+    keywordStyle: Boolean,
+) {
+    val colors = Ios.colors
+    if (!expanded) {
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).clickable(onClick = onToggle),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.width(56.dp))
+            Text(
+                summary,
+                fontSize = 11.sp,
+                color = colors.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("展开", fontSize = 11.sp, color = colors.blue)
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+        Column(
+            Modifier.width(64.dp).clickable(onClick = onToggle).padding(vertical = 2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(3.dp).height(12.dp).clip(RoundedCornerShape(1.5.dp)).background(tint))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text("$count 项", fontSize = 10.sp, color = colors.tertiary, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
+            Text("收起", fontSize = 10.5.sp, color = colors.blue, modifier = Modifier.padding(start = 8.dp, top = 5.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            chips.forEach { chip ->
+                val shape = RoundedCornerShape(7.dp)
+                Box(
+                    Modifier.clip(shape).background(colors.card)
+                        .border(
+                            1.dp,
+                            if (keywordStyle) colors.blue.copy(alpha = 0.55f) else colors.separator,
+                            shape,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        chip,
+                        fontSize = 11.sp,
+                        color = if (keywordStyle) colors.blue else colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskRuleMetricA(
     label: String,
     value: String,
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
     val colors = Ios.colors
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier.clip(shape).background(tint.copy(alpha = 0.08f))
-            .border(1.dp, tint.copy(alpha = 0.14f), shape)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-    ) {
+    Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.width(3.dp).height(12.dp).clip(RoundedCornerShape(2.dp))
-                    .background(tint),
+                Modifier.size(6.dp).clip(CircleShape).background(tint),
             )
             Spacer(Modifier.width(5.dp))
             Text(
@@ -636,6 +656,7 @@ private fun TaskRuleTile(
                 fontWeight = FontWeight.SemiBold,
                 color = colors.text,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(
@@ -645,7 +666,7 @@ private fun TaskRuleTile(
             color = colors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
