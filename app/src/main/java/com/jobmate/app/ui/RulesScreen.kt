@@ -1,6 +1,7 @@
 package com.jobmate.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -21,9 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +47,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.jobmate.app.core.Account
 import com.jobmate.app.core.FollowUpRule
 import com.jobmate.app.core.Formatters
@@ -247,6 +256,7 @@ private fun RuleEditorScreen(
         mutableStateOf(rule.template.ifBlank { templates.firstOrNull()?.content ?: DataStore.DEFAULT_FOLLOW_UP_TEMPLATE })
     }
     var error by remember { mutableStateOf<String?>(null) }
+    var pickerTarget by remember { mutableStateOf<String?>(null) }
 
     fun save() {
         val delay = delayHours.trim().toIntOrNull()
@@ -311,8 +321,18 @@ private fun RuleEditorScreen(
                     }
                     IosField(minIntervalDays, { minIntervalDays = it.filter(Char::isDigit) }, "1", label = "两次追聊最小间隔（天）", keyboardType = KeyboardType.Number, required = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IosField(start, { start = it }, "09:00", label = "每天开始时间", modifier = Modifier.weight(1f), required = true)
-                        IosField(end, { end = it }, "21:00", label = "每天结束时间", modifier = Modifier.weight(1f), required = true)
+                        TimeField(
+                            label = "每天开始时间",
+                            value = start,
+                            modifier = Modifier.weight(1f),
+                            onClick = { pickerTarget = "start" },
+                        )
+                        TimeField(
+                            label = "每天结束时间",
+                            value = end,
+                            modifier = Modifier.weight(1f),
+                            onClick = { pickerTarget = "end" },
+                        )
                     }
                     Text(
                         "每次追聊后会标记「今日已追聊」，当天不会重复；对方回复后自动停止；到达次数上限后不再自动发送。",
@@ -356,5 +376,119 @@ private fun RuleEditorScreen(
             Spacer(Modifier.height(100.dp))
         }
         IosButton("保存设置", { save() }, Modifier.fillMaxWidth().padding(16.dp))
+    }
+
+    pickerTarget?.let { target ->
+        val isStart = target == "start"
+        val initialMinute = (
+            Formatters.parseHHmm(if (isStart) start else end)
+                ?: if (isStart) 9 * 60 else 21 * 60
+            ).coerceIn(0, 23 * 60 + 59)
+        TimePickerDialog(
+            title = if (isStart) "选择开始时间" else "选择结束时间",
+            initialMinute = initialMinute,
+            onDismiss = { pickerTarget = null },
+            onConfirm = { minute ->
+                if (isStart) start = Formatters.minutesToHHmm(minute) else end = Formatters.minutesToHHmm(minute)
+                pickerTarget = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun TimeField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = Ios.colors
+    val shape = RoundedCornerShape(12.dp)
+    Column(modifier) {
+        Row(
+            Modifier.padding(start = 4.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, fontSize = 12.sp, color = colors.secondary)
+            Text(" *", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.red)
+        }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
+                .background(colors.inputBackground)
+                .border(1.dp, colors.separator, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                value,
+                fontSize = 16.sp,
+                color = colors.text,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = "选择时间",
+                tint = colors.secondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimePickerDialog(
+    title: String,
+    initialMinute: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    val colors = Ios.colors
+    val state = rememberTimePickerState(
+        initialHour = (initialMinute / 60).coerceIn(0, 23),
+        initialMinute = initialMinute % 60,
+        is24Hour = true,
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(22.dp))
+                .background(colors.card).padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+            TimePicker(state = state)
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IosButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    style = IosButtonStyle.Secondary,
+                    height = 44.dp,
+                )
+                IosButton(
+                    text = "确定",
+                    onClick = { onConfirm(state.hour * 60 + state.minute) },
+                    modifier = Modifier.weight(1f),
+                    style = IosButtonStyle.Primary,
+                    height = 44.dp,
+                )
+            }
+        }
     }
 }
