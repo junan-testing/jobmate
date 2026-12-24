@@ -1,5 +1,6 @@
 package com.jobmate.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,9 +62,11 @@ import com.jobmate.app.ui.components.EmptyState
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
 import com.jobmate.app.ui.components.IosCard
+import com.jobmate.app.ui.components.IosDialog
 import com.jobmate.app.ui.components.IosField
 import com.jobmate.app.ui.components.IosPill
 import com.jobmate.app.ui.components.IosRow
+import com.jobmate.app.ui.components.IosSegmented
 import com.jobmate.app.ui.components.IosSwitch
 import com.jobmate.app.ui.components.SectionHeader
 import com.jobmate.app.ui.components.SubNav
@@ -246,17 +249,57 @@ private fun RuleEditorScreen(
     onSave: (FollowUpRule) -> Unit,
 ) {
     val colors = Ios.colors
+    val initialTemplate = remember(templates, rule.template) {
+        rule.template.ifBlank { templates.firstOrNull()?.content ?: DataStore.DEFAULT_FOLLOW_UP_TEMPLATE }
+    }
+    val initialStart = remember { Formatters.minutesToHHmm(rule.startMinute) }
+    val initialEnd = remember { Formatters.minutesToHHmm(rule.endMinute) }
     var enabled by remember { mutableStateOf(rule.enabled) }
     var delayHours by remember { mutableStateOf(rule.delayHours.toString()) }
     var maxCount by remember { mutableStateOf(rule.maxCount.toString()) }
     var minIntervalDays by remember { mutableStateOf(rule.minIntervalDays.toString()) }
-    var start by remember { mutableStateOf(Formatters.minutesToHHmm(rule.startMinute)) }
-    var end by remember { mutableStateOf(Formatters.minutesToHHmm(rule.endMinute)) }
-    var template by remember {
-        mutableStateOf(rule.template.ifBlank { templates.firstOrNull()?.content ?: DataStore.DEFAULT_FOLLOW_UP_TEMPLATE })
-    }
+    var start by remember { mutableStateOf(initialStart) }
+    var end by remember { mutableStateOf(initialEnd) }
+    var template by remember { mutableStateOf(initialTemplate) }
     var error by remember { mutableStateOf<String?>(null) }
     var pickerTarget by remember { mutableStateOf<String?>(null) }
+    var pendingTemplate by remember { mutableStateOf<Template?>(null) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+
+    val dirty = enabled != rule.enabled ||
+        delayHours != rule.delayHours.toString() ||
+        maxCount != rule.maxCount.toString() ||
+        minIntervalDays != rule.minIntervalDays.toString() ||
+        start != initialStart ||
+        end != initialEnd ||
+        template != initialTemplate
+    val selectedTemplateIndex = templates.indexOfFirst { it.content.trim() == template.trim() }
+    val accountStatus = buildString {
+        append(account.loginState.label)
+        if (!account.enabled) append(" · 账号已停用")
+    }
+    val delaySummary = delayHours.trim().toIntOrNull()?.let { "$it 小时" } ?: "—"
+    val countSummary = maxCount.trim().toIntOrNull()?.let { "$it 次" } ?: "—"
+    val intervalSummary = minIntervalDays.trim().toIntOrNull()?.let { "$it 天" } ?: "—"
+    val previewText = template
+        .replace("{岗位}", "岗位名")
+        .replace("{公司}", "公司名")
+        .replace("{姓名}", "你的称呼")
+        .ifBlank { "填写追聊内容后，这里会显示预览" }
+
+    fun attemptBack() {
+        if (dirty) confirmDiscard = true else onBack()
+    }
+
+    BackHandler(enabled = dirty && pendingTemplate == null && !confirmDiscard) {
+        attemptBack()
+    }
+
+    fun chooseTemplate(item: Template) {
+        val current = template.trim()
+        val isTemplateContent = current.isEmpty() || templates.any { it.content.trim() == current }
+        if (isTemplateContent) template = item.content else pendingTemplate = item
+    }
 
     fun save() {
         val delay = delayHours.trim().toIntOrNull()
@@ -268,7 +311,9 @@ private fun RuleEditorScreen(
             delay == null || delay < 0 -> error = "等待小时数需为不小于 0 的整数"
             max == null || max < 0 -> error = "追聊次数需为不小于 0 的整数"
             days == null || days < 0 -> error = "最小间隔天数需为不小于 0 的整数"
-            startMinute == null || endMinute == null -> error = "时间格式应为 HH:mm，例如 09:00"
+            enabled && max == 0 -> error = "启用自动追聊时，最多追聊次数至少为 1"
+            startMinute == null || endMinute == null -> error = "请选择有效的开始时间和结束时间"
+            endMinute <= startMinute -> error = "结束时间需要晚于开始时间"
             template.isBlank() -> error = "请填写追聊话术"
             else -> {
                 error = null
@@ -289,21 +334,46 @@ private fun RuleEditorScreen(
     }
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        SubNav(
-            title = "追聊设置",
-            onBack = onBack,
-            trailing = {
-                TextButton(onClick = { save() }) { Text("保存", fontSize = 16.sp, color = colors.accentText) }
-            },
-        )
+        SubNav(title = "追聊设置", onBack = { attemptBack() })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Text(
-                "${account.platform.label} · ${account.nickname}",
-                fontSize = 13.sp, color = colors.secondary,
-                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp),
-            )
+            IosCard(Modifier.padding(top = 10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${account.platform.label} · ${account.nickname}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            accountStatus,
+                            fontSize = 12.sp,
+                            color = colors.secondary,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    IosPill(
+                        if (account.enabled) "已启用" else "已停用",
+                        if (account.enabled) colors.green else colors.secondary,
+                    )
+                }
+            }
+            if (!account.enabled) {
+                Text(
+                    "账号已停用，保存后规则也不会执行。",
+                    fontSize = 12.sp,
+                    color = colors.red,
+                    modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                )
+            }
 
-            SectionHeader("基本设置")
+            SectionHeader("自动追聊")
             IosCard {
                 IosRow(
                     title = "启用自动追聊",
@@ -312,14 +382,54 @@ private fun RuleEditorScreen(
                 )
             }
 
-            SectionHeader("什么时候追聊")
+            SectionHeader("触发与频率")
             IosCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IosField(delayHours, { delayHours = it.filter(Char::isDigit) }, "24", label = "投递后等待（小时）", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f), required = true)
-                        IosField(maxCount, { maxCount = it.filter(Char::isDigit) }, "3", label = "最多追聊次数", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f), required = true)
+                        IosField(
+                            value = delayHours,
+                            onValueChange = { delayHours = it.filter(Char::isDigit) },
+                            placeholder = "24",
+                            label = "投递后等待回复（小时）",
+                            keyboardType = KeyboardType.Number,
+                            modifier = Modifier.weight(1f),
+                            required = true,
+                        )
+                        IosField(
+                            value = maxCount,
+                            onValueChange = { maxCount = it.filter(Char::isDigit) },
+                            placeholder = "3",
+                            label = "最多追聊次数",
+                            keyboardType = KeyboardType.Number,
+                            modifier = Modifier.weight(1f),
+                            required = true,
+                        )
                     }
-                    IosField(minIntervalDays, { minIntervalDays = it.filter(Char::isDigit) }, "1", label = "两次追聊最小间隔（天）", keyboardType = KeyboardType.Number, required = true)
+                    IosField(
+                        value = minIntervalDays,
+                        onValueChange = { minIntervalDays = it.filter(Char::isDigit) },
+                        placeholder = "1",
+                        label = "两次追聊最小间隔（天）",
+                        keyboardType = KeyboardType.Number,
+                        required = true,
+                    )
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(colors.fill).padding(12.dp),
+                    ) {
+                        Text(
+                            "投递后等待 $delaySummary 未回复\n每天 $start–$end 内发送 · 最多 $countSummary · 间隔至少 $intervalSummary",
+                            fontSize = 12.sp,
+                            color = colors.secondary,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                }
+            }
+
+            SectionHeader("发送时段")
+            IosCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TimeField(
                             label = "每天开始时间",
@@ -335,24 +445,47 @@ private fun RuleEditorScreen(
                         )
                     }
                     Text(
-                        "每次追聊后会标记「今日已追聊」，当天不会重复；对方回复后自动停止；到达次数上限后不再自动发送。",
-                        fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
+                        "仅在每天这个时段内发送；结束时间需晚于开始时间。",
+                        fontSize = 12.sp,
+                        color = colors.secondary,
+                        lineHeight = 18.sp,
                     )
                 }
             }
 
-            SectionHeader("追聊说点什么")
+            SectionHeader("追聊内容")
             IosCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (templates.isNotEmpty()) {
-                        Text("点一下用现成的话术（系统自动带入岗位和公司）", fontSize = 12.sp, color = colors.secondary)
-                        templates.forEach { item ->
+                        Text("话术模板", fontSize = 12.sp, color = colors.secondary)
+                        IosSegmented(
+                            options = templates.map { it.name },
+                            selectedIndex = selectedTemplateIndex,
+                            onSelect = { chooseTemplate(templates[it]) },
+                        )
+                        Text(
+                            "当前：${if (selectedTemplateIndex >= 0) templates[selectedTemplateIndex].name else "自定义内容"}。选择模板只替换内容，不会改变发送次数。",
+                            fontSize = 12.sp,
+                            color = colors.secondary,
+                            lineHeight = 18.sp,
+                        )
+                    } else {
+                        Text("暂无追聊模板，可直接编写下面的内容。", fontSize = 12.sp, color = colors.secondary)
+                    }
+                    Text("插入变量", fontSize = 12.sp, color = colors.secondary)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf("{岗位}", "{公司}", "{姓名}").forEach { token ->
                             Box(
-                                Modifier.clip(RoundedCornerShape(10.dp)).background(colors.fill)
-                                    .clickable { template = item.content }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(colors.fill)
+                                    .clickable { template += token }
+                                    .padding(horizontal = 6.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(item.name, fontSize = 13.sp, color = colors.accentText)
+                                Text(token, fontSize = 13.sp, color = colors.accentText)
                             }
                         }
                     }
@@ -362,18 +495,33 @@ private fun RuleEditorScreen(
                         placeholder = "输入追聊内容",
                         label = "追聊内容",
                         singleLine = false,
-                        minLines = 3,
+                        minLines = 4,
                         required = true,
-                        hint = "必填：系统会自动带入岗位名、公司名和姓名变量",
+                        hint = "必填：点击上方变量可快速插入",
                     )
-                    Text(
-                        "预览：" + template.replace("{岗位}", "岗位名").replace("{公司}", "公司名").replace("{姓名}", "你的称呼"),
-                        fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
-                    )
+                    Text("发送预览", fontSize = 12.sp, color = colors.secondary)
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(colors.fill).padding(12.dp),
+                    ) {
+                        Text(
+                            previewText,
+                            fontSize = 14.sp,
+                            color = if (template.isBlank()) colors.secondary else colors.text,
+                            lineHeight = 21.sp,
+                        )
+                    }
                 }
             }
-            error?.let { Text(it, color = colors.red, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, start = 4.dp)) }
             Spacer(Modifier.height(100.dp))
+        }
+        error?.let { message ->
+            Text(
+                message,
+                fontSize = 13.sp,
+                color = colors.red,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
         }
         IosButton("保存设置", { save() }, Modifier.fillMaxWidth().padding(16.dp))
     }
@@ -393,6 +541,40 @@ private fun RuleEditorScreen(
                 pickerTarget = null
             },
         )
+    }
+
+    pendingTemplate?.let { target ->
+        IosDialog(
+            title = "替换追聊内容",
+            onDismiss = { pendingTemplate = null },
+            onConfirm = {
+                template = target.content
+                pendingTemplate = null
+            },
+            confirmText = "替换",
+        ) {
+            Text(
+                "当前内容已被修改，将用模板「${target.name}」替换。",
+                fontSize = 14.sp,
+                color = colors.secondary,
+                lineHeight = 20.sp,
+            )
+        }
+    }
+
+    if (confirmDiscard) {
+        IosDialog(
+            title = "放弃修改",
+            onDismiss = { confirmDiscard = false },
+            onConfirm = {
+                confirmDiscard = false
+                onBack()
+            },
+            confirmText = "放弃",
+            destructive = true,
+        ) {
+            Text("当前修改尚未保存，返回后将丢失。", fontSize = 14.sp, color = colors.secondary, lineHeight = 20.sp)
+        }
     }
 }
 
