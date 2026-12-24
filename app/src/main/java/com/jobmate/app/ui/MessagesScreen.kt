@@ -26,8 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -187,23 +190,18 @@ fun MessagesScreen(
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                        .clickable { advancedFilters = !advancedFilters }
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(summary, fontSize = 13.sp, color = colors.secondary, modifier = Modifier.weight(1f))
-                    Box(
-                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
-                            .clickable { advancedFilters = !advancedFilters }
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (advancedFilters) "收起筛选" else "筛选",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.accentText,
-                        )
-                    }
+                    Icon(
+                        imageVector = if (advancedFilters) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (advancedFilters) "收起筛选" else "展开筛选",
+                        tint = colors.secondary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
                 if (advancedFilters) {
                     PlatformFilterBar(
@@ -348,42 +346,38 @@ private fun MessageFilterBar(
     onSelect: (Int) -> Unit,
 ) {
     val colors = Ios.colors
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill).padding(3.dp),
     ) {
-        labels.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (selected) colors.accentFill else colors.card)
-                    .clickable { onSelect(index) }
-                    .padding(start = 14.dp, end = 7.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 14.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) Color.White else colors.text,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.width(6.dp))
-                Box(
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 38.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            labels.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                Row(
                     Modifier
-                        .height(20.dp)
-                        .widthIn(min = 22.dp)
+                        .height(38.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Color.White.copy(alpha = 0.24f) else colors.fill)
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
+                        .background(if (selected) colors.card else Color.Transparent)
+                        .clickable { onSelect(index) }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text(
+                        text = label,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) colors.text else colors.secondary,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = counts.getOrNull(index)?.toString().orEmpty(),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (selected) Color.White else colors.secondary,
+                        color = colors.secondary,
+                        maxLines = 1,
                     )
                 }
             }
