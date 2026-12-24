@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -309,6 +311,11 @@ private fun HeroTodayCard(
 ) {
     val colors = Ios.colors
     val shape = RoundedCornerShape(24.dp)
+    val lightSurface = colors.bg.luminance() > 0.5f
+    val appliedColor = colors.accentText
+    val todayFollowColor = if (lightSurface) lerp(colors.green, Color.Black, 0.35f) else colors.green
+    val pendingFollowColor = if (lightSurface) lerp(colors.orange, Color.Black, 0.30f) else colors.orange
+    val unreadColor = colors.red
     Column(
         Modifier.fillMaxWidth().clip(shape).background(colors.card)
             .border(1.dp, colors.separator, shape),
@@ -326,7 +333,7 @@ private fun HeroTodayCard(
                 applied.toString(),
                 fontSize = 46.sp,
                 fontWeight = FontWeight.Bold,
-                color = colors.text,
+                color = appliedColor,
                 lineHeight = 48.sp,
                 modifier = Modifier.padding(top = 6.dp),
             )
@@ -334,15 +341,21 @@ private fun HeroTodayCard(
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.separator))
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
-            HeroMetric("今日追聊", todayFollowUps, Modifier.weight(1f)) { onOpenMessagesFilter(3) }
-            HeroMetric("待追聊", pendingFollowUp, Modifier.weight(1f)) { onOpenMessagesFilter(2) }
-            HeroMetric("未读消息", unread, Modifier.weight(1f)) { onOpenMessagesFilter(1) }
+            HeroMetric("今日追聊", todayFollowUps, valueColor = todayFollowColor, modifier = Modifier.weight(1f)) { onOpenMessagesFilter(3) }
+            HeroMetric("待追聊", pendingFollowUp, valueColor = pendingFollowColor, modifier = Modifier.weight(1f)) { onOpenMessagesFilter(2) }
+            HeroMetric("未读消息", unread, valueColor = unreadColor, modifier = Modifier.weight(1f)) { onOpenMessagesFilter(1) }
         }
     }
 }
 
 @Composable
-private fun HeroMetric(label: String, value: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun HeroMetric(
+    label: String,
+    value: Int,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val colors = Ios.colors
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 3.dp),
@@ -352,7 +365,7 @@ private fun HeroMetric(label: String, value: Int, modifier: Modifier = Modifier,
             value.toString(),
             fontSize = 21.sp,
             fontWeight = FontWeight.SemiBold,
-            color = colors.text,
+            color = valueColor,
             modifier = Modifier.padding(top = 4.dp),
         )
     }

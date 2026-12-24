@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,23 +30,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobmate.app.core.Account
 import com.jobmate.app.core.FollowUpRule
 import com.jobmate.app.core.Formatters
 import com.jobmate.app.core.LoadedData
+import com.jobmate.app.core.Platform
 import com.jobmate.app.core.Template
 import com.jobmate.app.core.TemplateScene
 import com.jobmate.app.data.DataStore
 import com.jobmate.app.ui.components.EmptyState
 import com.jobmate.app.ui.components.IosButton
+import com.jobmate.app.ui.components.IosButtonStyle
 import com.jobmate.app.ui.components.IosCard
 import com.jobmate.app.ui.components.IosField
+import com.jobmate.app.ui.components.IosPill
 import com.jobmate.app.ui.components.IosRow
 import com.jobmate.app.ui.components.IosSwitch
 import com.jobmate.app.ui.components.SectionHeader
@@ -91,20 +101,13 @@ fun RulesScreen(data: LoadedData, onBack: () -> Unit) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 data.accounts.forEach { account ->
                     val rule = data.rules[account.id] ?: FollowUpRule(accountId = account.id)
-                    IosCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        IosRow(
-                            title = account.nickname,
-                            subtitle = "${account.platform.label} · " + summary(rule),
-                            showChevron = true,
-                            onClick = { openAccountId = account.id },
-                        )
-                    }
+                    RuleCard(account, rule, onEdit = { openAccountId = account.id })
                 }
                 Text(
                     "规则说明：\n· 投递后超过设定小时数仍未收到回复，才会进入待追聊；\n· 每次追聊后会标记「今日已追聊」，当天不再重复；\n· 对方回复后自动停止追聊，可随时在会话页手动恢复；\n· 到达最大追聊次数后不再自动发送。",
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = colors.secondary,
-                    lineHeight = 19.sp,
+                    lineHeight = 20.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                 )
                 Spacer(Modifier.height(100.dp))
@@ -113,10 +116,117 @@ fun RulesScreen(data: LoadedData, onBack: () -> Unit) {
     }
 }
 
-private fun summary(rule: FollowUpRule): String =
-    (if (rule.enabled) "" else "已关闭 · ") +
-        "投递后 ${rule.delayHours} 小时 · 最多 ${rule.maxCount} 次 · 间隔 ${rule.minIntervalDays} 天 · " +
-        "${Formatters.minutesToHHmm(rule.startMinute)}–${Formatters.minutesToHHmm(rule.endMinute)}"
+@Composable
+private fun RuleCard(account: Account, rule: FollowUpRule, onEdit: () -> Unit) {
+    val colors = Ios.colors
+    val tint = when (account.platform) {
+        Platform.BOSS -> Color(0xFF129E96)
+        Platform.ZHAOPIN -> Color(0xFF2B7BFF)
+    }
+    IosCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    account.nickname,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(6.dp))
+                IosPill(
+                    if (rule.enabled) "已开启" else "已关闭",
+                    if (rule.enabled) colors.green else colors.secondary,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "${account.platform.label} · 自动追聊",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = tint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                RuleMetric("等待", "${rule.delayHours} 小时", colors.blue, Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(34.dp).background(colors.separator))
+                RuleMetric(
+                    "最多",
+                    "${rule.maxCount} 次",
+                    colors.green,
+                    Modifier.weight(1f).padding(horizontal = 10.dp),
+                )
+                Box(Modifier.width(1.dp).height(34.dp).background(colors.separator))
+                RuleMetric(
+                    "最小间隔",
+                    "${rule.minIntervalDays} 天",
+                    colors.orange,
+                    Modifier.weight(1f).padding(start = 10.dp),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("每日时段", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "${Formatters.minutesToHHmm(rule.startMinute)}–${Formatters.minutesToHHmm(rule.endMinute)}",
+                    fontSize = 12.sp,
+                    color = colors.secondary,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            IosButton(
+                text = "编辑规则",
+                onClick = onEdit,
+                modifier = Modifier.fillMaxWidth(),
+                style = IosButtonStyle.Secondary,
+                height = 44.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RuleMetric(label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
+    val colors = Ios.colors
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            value,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
 
 @Composable
 private fun RuleEditorScreen(

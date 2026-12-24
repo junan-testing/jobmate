@@ -39,6 +39,11 @@ private data class ChangelogRelease(
 )
 
 private val CHANGELOG = listOf(
+    ChangelogRelease("2.16.0", "规则卡片与筛选体验优化", listOf(
+        "追聊规则改为卡片式布局。",
+        "首页统计指标使用不同颜色区分。",
+        "优化消息页筛选折叠图标与筛选栏样式。",
+    )),
     ChangelogRelease("2.15.3", "权限提示与使用说明优化", listOf(
         "优化自动操作权限提示的醒目程度与消息页展示位置。",
         "重新设计使用说明页引导卡和操作按钮。",
