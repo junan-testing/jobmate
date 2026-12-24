@@ -39,6 +39,9 @@ private data class ChangelogRelease(
 )
 
 private val CHANGELOG = listOf(
+    ChangelogRelease("2.16.1", "追聊时间选择优化", listOf(
+        "优化追聊设置的时间选择方式。",
+    )),
     ChangelogRelease("2.16.0", "规则卡片与筛选体验优化", listOf(
         "追聊规则改为卡片式布局。",
         "首页统计指标使用不同颜色区分。",
