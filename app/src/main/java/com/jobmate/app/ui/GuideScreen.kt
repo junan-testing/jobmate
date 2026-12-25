@@ -311,13 +311,6 @@ fun GuideScreen(
                 )
             }
 
-            Text(
-                "数据与隐私已移至「设置 → 数据与隐私」独立页面。",
-                fontSize = 11.sp,
-                color = colors.secondary,
-                lineHeight = 17.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
-            )
             Spacer(Modifier.height(32.dp))
         }
     }

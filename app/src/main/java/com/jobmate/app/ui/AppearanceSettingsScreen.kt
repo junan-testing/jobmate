@@ -640,11 +640,6 @@ fun AppearanceSettingsScreen(data: LoadedData, onBack: () -> Unit) {
                 fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
             )
-            Text(
-                "明暗影响整个界面配色；配色决定按钮、选中态与进度条的主色；图标样式用于列表与底部导航的着色风格。",
-                fontSize = 12.sp, color = colors.secondary, lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            )
             Spacer(Modifier.height(24.dp))
         }
     }

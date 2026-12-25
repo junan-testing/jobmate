@@ -67,13 +67,6 @@ fun MeScreen(
     val colors = Ios.colors
 
     val enabledAccounts = data.accounts.filter { it.enabled }
-    val missingPermissions = listOf(accessibilityOn, notifListenerOn).count { !it }
-    val statusLine = when {
-        data.accounts.isEmpty() -> "还没有招聘账号"
-        missingPermissions > 0 -> "${enabledAccounts.size} 个账号 · 需要开启 $missingPermissions 项权限"
-        !data.autoFollowEnabled -> "${enabledAccounts.size} 个账号 · 自动追聊已关闭"
-        else -> "${enabledAccounts.size} 个账号 · 自动化已就绪"
-    }
     val bossCount = enabledAccounts.count { it.platform == Platform.BOSS }
     val zhaopinCount = enabledAccounts.count { it.platform == Platform.ZHAOPIN }
     val accountSummary = listOfNotNull(
@@ -87,8 +80,6 @@ fun MeScreen(
     ) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(12.dp))
-            Text(statusLine, fontSize = 11.sp, color = colors.secondary)
-            Spacer(Modifier.height(3.dp))
             Text("设置", fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, color = colors.text)
 
             SectionLabel("招聘账号")
