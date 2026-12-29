@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,10 +40,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobmate.app.R
+import com.jobmate.app.core.BatchBlockImport
+import com.jobmate.app.core.BlockDuplicate
 import com.jobmate.app.core.JobFilter
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.ui.components.AppIcon
@@ -106,13 +113,17 @@ fun BlockCompanyScreen(data: LoadedData, onBack: () -> Unit) {
     val app = rememberApp()
     BlockListPage(
         title = "屏蔽公司",
-        description = "检查职位卡片上的公司名称（下图红框处）。名单里的名称或片段被公司名包含时（不区分大小写），该职位直接跳过、不自动投递。支持公司全称或名称片段；消息同步记录到的公司也会一并过滤。所有海投任务与 BOSS直聘、智联招聘共用。",
+        description = "查公司名称。公司名包含名单里的名称或片段（不分大小写），就跳过不投递。",
         example = BlockExample.COMPANY,
         searchPlaceholder = "搜索屏蔽公司",
         countText = "已屏蔽公司（${data.companyBlacklist.size}）",
         emptyText = "还没有屏蔽任何公司。点右上角 + 添加公司名称。",
         noResultText = { "没有找到包含「$it」的公司，换个关键词或清空搜索。" },
         addTitle = "添加黑名单公司",
+        batchTitle = "批量添加屏蔽公司",
+        batchFieldLabel = "公司名单",
+        batchPlaceholder = "一行一家，或用逗号分隔粘贴",
+        singleMenuSubtitle = "填一家公司名称",
         editTitle = "编辑黑名单公司",
         fieldLabel = "公司名称",
         placeholder = "例如：某某科技有限公司",
@@ -124,7 +135,9 @@ fun BlockCompanyScreen(data: LoadedData, onBack: () -> Unit) {
         deleteMessage = { "确定将「$it」移出屏蔽公司吗？移出后搜索到该公司会重新参与投递。" },
         deleteToast = { "已移出黑名单：$it" },
         words = data.companyBlacklist,
+        companyList = true,
         onAdd = { app.store.addBlacklistCompany(it) },
+        onBatchAdd = { items -> items.forEach { app.store.addBlacklistCompany(it) } },
         onRename = { old, new -> app.store.renameBlacklistCompany(old, new) },
         onRemove = { app.store.removeBlacklistCompany(it) },
         onBack = onBack,
@@ -136,13 +149,17 @@ fun BlockWordsScreen(data: LoadedData, onBack: () -> Unit) {
     val app = rememberApp()
     BlockListPage(
         title = "岗位屏蔽词",
-        description = "检查职位名称、公司、卡片标签，以及点开后的职位详情文字（下图红框处）。任意位置包含屏蔽词（不区分大小写）就跳过该职位并提示命中的词。例如填「医疗」，职位名没写、但详情职责里写了医疗，同样跳过。所有海投任务与 BOSS直聘、智联招聘共用。",
+        description = "查职位名、公司、标签和详情文字。任意一处包含屏蔽词（不分大小写），就跳过并提示命中的词。",
         example = BlockExample.BLOCK_WORD,
         searchPlaceholder = "搜索岗位屏蔽词",
         countText = "已添加屏蔽词（${data.jobBlockWords.size}）",
         emptyText = "还没有添加屏蔽词。点右上角 + 添加，例如：汽车、整机系统、医疗。",
         noResultText = { "没有找到包含「$it」的屏蔽词，换个关键词或清空搜索。" },
         addTitle = "添加岗位屏蔽词",
+        batchTitle = "批量添加岗位屏蔽词",
+        batchFieldLabel = "屏蔽词名单",
+        batchPlaceholder = "一行一个，或用逗号分隔粘贴",
+        singleMenuSubtitle = "填一个屏蔽词",
         editTitle = "编辑岗位屏蔽词",
         fieldLabel = "屏蔽词",
         placeholder = "例如：汽车",
@@ -155,6 +172,7 @@ fun BlockWordsScreen(data: LoadedData, onBack: () -> Unit) {
         deleteToast = { "已删除岗位屏蔽词：$it" },
         words = data.jobBlockWords,
         onAdd = { app.store.addJobBlockWord(it) },
+        onBatchAdd = { items -> items.forEach { app.store.addJobBlockWord(it) } },
         onRename = { old, new -> app.store.renameJobBlockWord(old, new) },
         onRemove = { app.store.removeJobBlockWord(it) },
         onBack = onBack,
@@ -166,13 +184,17 @@ fun BlockTagsScreen(data: LoadedData, onBack: () -> Unit) {
     val app = rememberApp()
     BlockListPage(
         title = "标签黑名单",
-        description = "只检查职位卡片下方的标签行（下图红框处，一行最多 5 个小标签，如经验、学历、双休、技能）。任一标签包含黑名单词（不区分大小写）就跳过该职位并提示。HR、地点、公司融资与规模信息不在标签行，不会被这里检查。所有海投任务与 BOSS直聘、智联招聘共用。",
+        description = "只查标签行的小标签。任一标签包含黑名单词（不分大小写），就跳过并提示。",
         example = BlockExample.TAG,
         searchPlaceholder = "搜索标签黑名单",
         countText = "已添加黑名单标签（${data.tagBlacklist.size}）",
         emptyText = "还没有添加黑名单标签。点右上角 + 添加，例如：猎头、外包。",
         noResultText = { "没有找到包含「$it」的标签词，换个关键词或清空搜索。" },
         addTitle = "添加标签黑名单",
+        batchTitle = "批量添加标签黑名单",
+        batchFieldLabel = "标签词名单",
+        batchPlaceholder = "一行一个，或用逗号分隔粘贴",
+        singleMenuSubtitle = "填一个标签词",
         editTitle = "编辑标签黑名单",
         fieldLabel = "标签词",
         placeholder = "例如：猎头",
@@ -185,6 +207,7 @@ fun BlockTagsScreen(data: LoadedData, onBack: () -> Unit) {
         deleteToast = { "已删除标签黑名单：$it" },
         words = data.tagBlacklist,
         onAdd = { app.store.addTagBlacklistWord(it) },
+        onBatchAdd = { items -> items.forEach { app.store.addTagBlacklistWord(it) } },
         onRename = { old, new -> app.store.renameTagBlacklistWord(old, new) },
         onRemove = { app.store.removeTagBlacklistWord(it) },
         onBack = onBack,
@@ -203,6 +226,10 @@ private fun BlockListPage(
     emptyText: String,
     noResultText: (String) -> String,
     addTitle: String,
+    batchTitle: String,
+    batchFieldLabel: String,
+    batchPlaceholder: String,
+    singleMenuSubtitle: String,
     editTitle: String,
     fieldLabel: String,
     placeholder: String,
@@ -214,7 +241,9 @@ private fun BlockListPage(
     deleteMessage: (String) -> String,
     deleteToast: (String) -> String,
     words: List<String>,
+    companyList: Boolean = false,
     onAdd: suspend (String) -> Unit,
+    onBatchAdd: suspend (List<String>) -> Unit,
     onRename: suspend (String, String) -> Unit,
     onRemove: suspend (String) -> Unit,
     onBack: () -> Unit,
@@ -227,15 +256,56 @@ private fun BlockListPage(
     var editingTarget by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
+    var addMenuOpen by remember { mutableStateOf(false) }
+    var batchOpen by remember { mutableStateOf(false) }
+    var batchInput by remember { mutableStateOf("") }
+    val app = rememberApp()
     val filtered = JobFilter.filterBlockList(words, query)
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav(title = title, onBack = onBack) {
-            IosIconButton(Icons.Filled.Add, addTitle, onClick = {
-                editingTarget = null
-                input = ""
-                editorOpen = true
-            })
+            Box {
+                IosIconButton(Icons.Filled.Add, "添加", onClick = { addMenuOpen = true })
+                DropdownMenu(
+                    expanded = addMenuOpen,
+                    onDismissRequest = { addMenuOpen = false },
+                    modifier = Modifier.background(colors.card, RoundedCornerShape(14.dp)),
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("添加单个", color = colors.text)
+                                Text(singleMenuSubtitle, fontSize = 12.sp, color = colors.secondary)
+                            }
+                        },
+                        leadingIcon = {
+                            AppIcon(res = R.drawable.ic_ix_add, tint = colors.accentText, size = 20.dp)
+                        },
+                        onClick = {
+                            addMenuOpen = false
+                            editingTarget = null
+                            input = ""
+                            editorOpen = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("批量添加", color = colors.text)
+                                Text("粘贴名单自动拆分", fontSize = 12.sp, color = colors.secondary)
+                            }
+                        },
+                        leadingIcon = {
+                            AppIcon(res = R.drawable.ic_ix_template, tint = colors.accentText, size = 20.dp)
+                        },
+                        onClick = {
+                            addMenuOpen = false
+                            batchInput = ""
+                            batchOpen = true
+                        },
+                    )
+                }
+            }
         }
         IosSearchField(
             value = query,
@@ -322,8 +392,41 @@ private fun BlockListPage(
             onDismiss = { editorOpen = false },
             onConfirm = {
                 val word = input.trim()
+                val duplicate = if (oldWord == null) {
+                    BlockDuplicate.findExisting(word, words, companyList)
+                } else {
+                    BlockDuplicate.findRenameDuplicate(word, words, oldWord, companyList)
+                }
                 if (word.isEmpty()) {
                     context.toast(emptyInputToast)
+                } else if (duplicate != null) {
+                    scope.launch {
+                        if (oldWord == null) {
+                            // 单个添加重复可保存完成：不新增重复条目，记日志后关闭弹窗。
+                            app.store.log("INFO", BlockDuplicate.log(title, word, duplicate))
+                        } else {
+                            // 改名成已有条目时沿用存储合并行为，并明确记录原条目移除。
+                            onRename(oldWord, word)
+                            app.store.log(
+                                "INFO",
+                                BlockDuplicate.mergeLog(title, oldWord, duplicate),
+                            )
+                        }
+                        editorOpen = false
+                        // 搜索状态下已有条目不匹配当前搜索词：清空搜索让它可见。
+                        val cleared = query.isNotBlank() &&
+                            JobFilter.filterBlockList(listOf(duplicate), query).isEmpty()
+                        if (cleared) query = ""
+                        context.toast(
+                            (
+                                if (oldWord == null) {
+                                    BlockDuplicate.toast(title, word, duplicate)
+                                } else {
+                                    BlockDuplicate.mergeToast(duplicate, oldWord)
+                                }
+                                ) + if (cleared) "，已清空搜索" else ""
+                        )
+                    }
                 } else {
                     scope.launch {
                         if (oldWord == null) onAdd(word) else onRename(oldWord, word)
@@ -352,6 +455,69 @@ private fun BlockListPage(
         }
     }
 
+    if (batchOpen) {
+        val result = BatchBlockImport.parse(batchInput, words, companyList)
+        IosDialog(
+            title = batchTitle,
+            onDismiss = { batchOpen = false },
+            confirmEnabled = result.fresh.isNotEmpty(),
+            onConfirm = {
+                if (result.fresh.isNotEmpty()) {
+                    scope.launch {
+                        onBatchAdd(result.fresh)
+                        if (result.duplicates.isNotEmpty()) {
+                            app.store.log(
+                                "INFO",
+                                "批量添加$title：添加 ${result.fresh.size} 条，" +
+                                    "过滤已存在 ${result.duplicates.size} 条：" +
+                                    result.duplicates.joinToString("、"),
+                            )
+                        }
+                        batchOpen = false
+                        val cleared = query.isNotBlank()
+                        if (cleared) query = ""
+                        context.toast(
+                            "已添加 ${result.fresh.size} 条" +
+                                if (result.duplicates.isNotEmpty()) {
+                                    "，过滤已存在 ${result.duplicates.size} 条"
+                                } else {
+                                    ""
+                                } +
+                                if (cleared) "，已清空搜索" else ""
+                        )
+                    }
+                }
+            },
+            confirmText = "添加",
+        ) {
+            IosField(
+                value = batchInput,
+                onValueChange = { batchInput = it },
+                placeholder = batchPlaceholder,
+                label = batchFieldLabel,
+                required = true,
+                singleLine = false,
+                minLines = 6,
+                maxLines = 8,
+                hint = "粘贴一段名单即可，换行、逗号、顿号、分号都能拆分；已有的会自动过滤并记入日志。",
+            )
+            if (batchInput.isNotBlank()) {
+                Text(
+                    "将添加 ${result.fresh.size} 条" +
+                        if (result.duplicates.isNotEmpty()) {
+                            "，过滤已存在 ${result.duplicates.size} 条"
+                        } else {
+                            ""
+                        },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.accentText,
+                )
+                BatchPreviewChips(result)
+            }
+        }
+    }
+
     deleteTarget?.let { target ->
         IosDialog(
             title = deleteTitle,
@@ -375,6 +541,39 @@ private fun BlockListPage(
     }
 }
 
+/** 批量添加预览标签：将添加为蓝色，已存在被过滤为红色划线。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BatchPreviewChips(result: BatchBlockImport.Result) {
+    val colors = Ios.colors
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        result.fresh.forEach { item ->
+            Text(
+                item,
+                fontSize = 12.sp,
+                color = colors.accentText,
+                modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(colors.fill)
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+        result.duplicates.forEach { item ->
+            Text(
+                item,
+                fontSize = 12.sp,
+                color = colors.red,
+                textDecoration = TextDecoration.LineThrough,
+                modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(colors.red.copy(alpha = 0.08f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+    }
+}
+
 /** 示例示意：Compose 绘制的职位卡片（虚构数据，非平台截图），红框标出本模块检查的位置。 */
 @Composable
 private fun BlockExampleIllustration(example: BlockExample) {
@@ -385,15 +584,6 @@ private fun BlockExampleIllustration(example: BlockExample) {
             Spacer(Modifier.height(10.dp))
             ExampleJobDetail()
         }
-        Text(
-            when (example) {
-                BlockExample.COMPANY -> "红框为检查位置：公司名称包含名单里的名称或片段时跳过。"
-                BlockExample.BLOCK_WORD -> "红框为检查位置：职位名称、公司、标签或详情文字包含屏蔽词时跳过。"
-                BlockExample.TAG -> "红框为检查位置：标签行任一小标签包含黑名单词时跳过。"
-            },
-            fontSize = 12.sp, color = colors.secondary, lineHeight = 17.sp,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-        )
     }
 }
 
