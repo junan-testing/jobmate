@@ -2,6 +2,7 @@ package com.jobmate.app.automation.boss
 
 import com.jobmate.app.automation.ApplyOutcome
 import com.jobmate.app.automation.ApplyResult
+import com.jobmate.app.automation.AutomationCancelledException
 import com.jobmate.app.automation.AutomationException
 import com.jobmate.app.automation.PlatformAdapter
 import com.jobmate.app.automation.SyncProgressBus
@@ -28,9 +29,11 @@ import com.jobmate.app.core.Conversation
 import com.jobmate.app.core.ConversationListParser
 import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
+import com.jobmate.app.core.JobFilter
 import com.jobmate.app.core.JobListParser
 import com.jobmate.app.core.Platform
 import com.jobmate.app.core.splitFilterTags
+import com.jobmate.app.core.splitFilterValues
 
 /**
  * BOSS直聘求职端适配器。
@@ -141,12 +144,14 @@ class BossAdapter : PlatformAdapter {
         return now == account.nickname
     }
 
-    override suspend fun openSearch(driver: UiDriver, keyword: String) {
+    override suspend fun openSearch(driver: UiDriver, keyword: String, shouldCancel: () -> Boolean) {
+        if (shouldCancel()) throw AutomationCancelledException()
         driver.launchApp(platform.packageName)
         driver.waitForPackage(platform.packageName, 8000)
         driver.sleep(1200)
         driver.waitAndClick(Sel.tabJobs, 9000)
         driver.sleep(700)
+        if (shouldCancel()) throw AutomationCancelledException()
         if (!driver.waitAndClick(Sel.searchEntry, 2500)) {
             // BOSS 职位页右上角是只有图标的放大镜（无文本/描述），按比例点击兜底
             driver.tapAtFraction(0.92f, 0.089f)
@@ -156,6 +161,7 @@ class BossAdapter : PlatformAdapter {
             }
         }
         driver.sleep(700)
+        if (shouldCancel()) throw AutomationCancelledException()
         if (keyword.isNotBlank()) {
             val edits = driver.findElements(UiSelector(className = "EditText"), 4)
             val input = edits.firstOrNull() ?: throw AutomationException("BOSS直聘：搜索输入框不可用")
@@ -168,7 +174,7 @@ class BossAdapter : PlatformAdapter {
         }
     }
 
-    override suspend fun applySearchFilters(driver: UiDriver, profile: FilterProfile): List<String> {
+    override suspend fun applySearchFilters(driver: UiDriver, profile: FilterProfile, shouldCancel: () -> Boolean): List<String> {
         val warnings = ArrayList<String>()
         if (profile.city.isNotBlank() &&
             driver.findElements(UiSelector(text = profile.city.trim()), 1).isEmpty()
@@ -181,11 +187,12 @@ class BossAdapter : PlatformAdapter {
             if (value.isNotBlank()) fields.add(section to value.trim())
         }
         add("薪资", salary)
-        add("经验", profile.experience)
-        add("学历", profile.education)
-        add("公司规模", profile.companySize)
+        // 多选字段保存值为顿号拼接，逐个点击选项；薪资/BOSS活跃为单选
+        splitFilterValues(profile.experience).forEach { add("经验", it) }
+        splitFilterValues(profile.education).forEach { add("学历", it) }
+        splitFilterValues(profile.companySize).forEach { add("公司规模", it) }
         add("行业", profile.industry)
-        add("融资", profile.financing)
+        splitFilterValues(profile.financing).forEach { add("融资", it) }
         add("BOSS活跃", profile.activeStatus)
         splitFilterTags(profile.extra).forEach { add("福利待遇", it) }
         splitFilterTags(profile.extraTags).forEach { add("", it) }
@@ -203,6 +210,7 @@ class BossAdapter : PlatformAdapter {
             driver.sleep(500)
         }
         for ((section, value) in fields) {
+            if (shouldCancel()) throw AutomationCancelledException()
             if (section.isNotBlank()) {
                 driver.clickLeftNav(section)
                 driver.sleep(350)
@@ -237,17 +245,39 @@ class BossAdapter : PlatformAdapter {
             val salaries = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_salary_statue"), 50)
             val companies = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_company_name"), 50)
             val employers = driver.findElements(UiSelector(resId = "com.hpbr.bosszhipin:id/tv_employer"), 50)
-            fun pick(list: List<com.jobmate.app.automation.UiElement>, index: Int, y: Int): String {
-                if (list.size == titles.size) return list[index].text
+            fun pickElement(list: List<UiElement>, index: Int, y: Int): UiElement? {
+                if (list.size == titles.size) return list[index]
                 return list.minByOrNull { kotlin.math.abs(it.centerY - y) }
-                    ?.takeIf { kotlin.math.abs(it.centerY - y) < 420 }?.text.orEmpty()
+                    ?.takeIf { kotlin.math.abs(it.centerY - y) < 420 }
             }
+            // 标签行（经验/学历/福利/技能小标签）没有已知 resource-id：
+            // 取公司行与 HR 行（tv_employer）之间、按坐标排序的文本，再用解析器截断规则过滤。
+            // 此前 tags 只放了 HR 文本，标签黑名单查不到真正的标签。
+            val allElements = driver.allElements()
             val cards = titles.mapIndexed { index, title ->
+                val companyEl = pickElement(companies, index, title.centerY)
+                val employerEl = pickElement(employers, index, title.centerY)
+                val nextTitleY = titles.getOrNull(index + 1)?.centerY ?: Int.MAX_VALUE
+                val tagTopY = companyEl?.centerY ?: title.centerY
+                val tagBottomY = employerEl?.centerY?.takeIf { it > tagTopY } ?: nextTitleY
+                val knownTexts = setOf(
+                    title.text.trim(),
+                    pickElement(salaries, index, title.centerY)?.text?.trim().orEmpty(),
+                    companyEl?.text?.trim().orEmpty(),
+                    employerEl?.text?.trim().orEmpty(),
+                )
+                val tagTexts = allElements
+                    .filter { el ->
+                        el.text.isNotBlank() && el.centerY > tagTopY && el.centerY < tagBottomY &&
+                            el.text.trim() !in knownTexts
+                    }
+                    .sortedWith(compareBy({ it.centerY }, { it.centerX }))
+                    .map { it.text.trim() }
                 JobCard(
                     title = title.text.trim(),
-                    company = pick(companies, index, title.centerY).trim(),
-                    salary = pick(salaries, index, title.centerY).trim(),
-                    tags = listOfNotNull(pick(employers, index, title.centerY).takeIf { it.isNotBlank() }),
+                    company = companyEl?.text?.trim().orEmpty(),
+                    salary = pickElement(salaries, index, title.centerY)?.text?.trim().orEmpty(),
+                    tags = JobListParser.extractTags(tagTexts),
                 )
             }.filter { it.title.isNotBlank() }
             if (cards.isNotEmpty()) {
@@ -262,7 +292,14 @@ class BossAdapter : PlatformAdapter {
 
     override suspend fun scrollJobs(driver: UiDriver): Boolean = driver.scrollForward()
 
-    override suspend fun applyAndGreet(driver: UiDriver, job: JobCard, greeting: String): ApplyResult {
+    override suspend fun applyAndGreet(
+        driver: UiDriver,
+        job: JobCard,
+        greeting: String,
+        blockWords: List<String>,
+        shouldCancel: () -> Boolean,
+    ): ApplyResult {
+        if (shouldCancel()) return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未打开职位")
         suspend fun findTitle(): com.jobmate.app.automation.UiElement? =
             driver.findElements(UiSelector(text = job.title), 2).firstOrNull()
                 ?: driver.findElements(UiSelector(textContains = job.title), 2).firstOrNull()
@@ -286,8 +323,22 @@ class BossAdapter : PlatformAdapter {
             }
         }
         if (title == null) return ApplyResult(ApplyOutcome.FAILED, message = "列表中未找到职位：${job.title}")
+        if (shouldCancel()) return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未打开职位")
         if (!driver.clickElement(title)) return ApplyResult(ApplyOutcome.FAILED, message = "点击职位失败")
         driver.sleep(1000)
+
+        // 职位详情含岗位屏蔽词：不投递，退回列表
+        val blockedWord = JobFilter.matchedBlockWordInText(driver.allTexts().joinToString(" "), blockWords)
+        if (blockedWord != null) {
+            driver.pressBack()
+            driver.sleep(500)
+            return ApplyResult(ApplyOutcome.SKIPPED_BLOCKED, message = "职位详情含屏蔽词", matchedWord = blockedWord)
+        }
+        if (shouldCancel()) {
+            driver.pressBack()
+            driver.sleep(500)
+            return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未投递")
+        }
 
         // 详情页已显示「已沟通」时无需再次投递
         if (driver.exists(UiSelector(text = "已沟通")) || driver.exists(UiSelector(textContains = "沟通过"))) {
@@ -308,6 +359,11 @@ class BossAdapter : PlatformAdapter {
             return ApplyResult(ApplyOutcome.FAILED, message = "未找到沟通按钮")
         }
 
+        if (shouldCancel()) {
+            driver.pressBack()
+            driver.sleep(500)
+            return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未投递")
+        }
         driver.clickAny(Sel.applyNow, 800)
         driver.sleep(1000)
         driver.clickAny(Sel.dialogOk, 900)
@@ -321,7 +377,9 @@ class BossAdapter : PlatformAdapter {
         }
         val hrName = pickHrName(job.tags).ifBlank { driver.readTopName() }
         var greetingSent = false
-        if (greeting.isNotBlank()) {
+        // 已点「立即沟通」即已建立沟通；暂停只阻止发送话术，投递如实记录
+        val pausedBeforeSend = shouldCancel()
+        if (greeting.isNotBlank() && !pausedBeforeSend) {
             greetingSent = driver.sendChatMessage(greeting, Sel.send, 0.92f to 0.62f)
         }
         // 打招呼后必须验证已经真正回到职位列表（含底部“职位”标签）；
@@ -333,6 +391,7 @@ class BossAdapter : PlatformAdapter {
             hrName = hrName,
             greetingSent = greetingSent,
             message = when {
+                pausedBeforeSend -> "已投递，已暂停，未发送打招呼"
                 !leftChat && greetingSent -> "已投递，但未能自动返回职位列表"
                 !leftChat -> "已投递，打招呼发送未确认，且未能自动返回职位列表"
                 !greetingSent -> "已投递，打招呼发送未确认"
@@ -472,9 +531,13 @@ class BossAdapter : PlatformAdapter {
             val elements = driver.allElements()
             // 当前版本每条会话是一个完整文本节点（姓名 · 公司 | 职位 · 薪资 · 状态 · 预览），
             // 优先按整行解析，避免按纵坐标拼字段时把相邻行的公司错配给另一个 HR。
-            val mergedLines = ConversationListParser.parseMergedTexts(elements.map { it.text })
+            // 整行文案不含时间，时间是独立节点：按纵坐标把时间节点关联回对应行，
+            // 否则 timeText 为空、同步会把日期写成同步时刻（BUG-032）。
+            val mergedLines = ConversationListParser.parseMergedWithTimes(
+                elements.map { ConversationListParser.PositionedText(it.text, it.top, it.bottom) },
+            )
             if (mergedLines.isNotEmpty()) {
-                return mergedLines.distinctBy { it.hrName + "|" + it.company }
+                return mergedLines
             }
             val rows = driver.listRows()
             val fromRows = ConversationListParser.parseRows(rows)
@@ -544,7 +607,14 @@ class BossAdapter : PlatformAdapter {
             var added = 0
             for (c in page) {
                 val key = c.hrName + "|" + c.company
-                if (all.putIfAbsent(key, c) == null) added++
+                val prev = all[key]
+                if (prev == null) {
+                    all[key] = c
+                    added++
+                } else {
+                    // 先扫到的无时间、后扫到有时间时补上，不保留空值
+                    all[key] = ConversationListParser.mergeScanned(prev, c)
+                }
             }
             pages++
             val signature = driver.allElements().filter { it.text.isNotBlank() }

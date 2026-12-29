@@ -26,6 +26,12 @@ object Formatters {
         }
     }
 
+    /** 消息列表日期：有平台显示原文就原样显示，没有才按时间戳格式化。 */
+    fun chatTimeLabel(platformTimeText: String, ts: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
+        val text = platformTimeText.trim()
+        return if (text.isNotEmpty()) text else chatTime(ts, now, zone)
+    }
+
     fun dateTime(ts: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         if (ts <= 0) return ""
         return mdhm.format(Instant.ofEpochMilli(ts).atZone(zone))

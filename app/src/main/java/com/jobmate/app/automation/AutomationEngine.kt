@@ -9,6 +9,7 @@ import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.LoginState
 import com.jobmate.app.core.Platform
+import com.jobmate.app.core.PlatformTimeParser
 import com.jobmate.app.core.sanitizeJobText
 import com.jobmate.app.core.LoopMath
 import com.jobmate.app.core.ReplyState
@@ -88,6 +89,7 @@ class AutomationEngine(
         if (taskId <= 0L) return
         if (currentTaskId == taskId) {
             cancelRequested = true
+            _state.update { it.copy(step = "正在暂停…") }
         } else {
             scope.launch {
                 // 只有在任务仍处于运行状态时才落为暂停，避免旧请求覆盖刚恢复的任务
@@ -169,11 +171,10 @@ class AutomationEngine(
                 store.setLoginState(account.id, LoginState.LOGGED_IN)
             }
 
-            // 2. 本轮额度
-            val appliedToday = store.countAppliedToday(account.id)
-            val remaining = LoopMath.clampTaskCounts(task.maxTotal, task.dailyCap, task.executed, appliedToday)
+            // 2. 本轮额度：任务投递上限减已执行数；重置进度后可重新投递
+            val remaining = LoopMath.remainingDeliveries(task.deliveryCap, task.executed)
             if (remaining <= 0) {
-                store.log("INFO", "已达任务目标或今日上限，无需继续投递", account.id)
+                store.log("INFO", "已达任务投递上限（已投 ${task.executed} / 上限 ${task.deliveryCap}），无需继续投递", account.id)
                 store.updateTaskProgress(taskId, status = TaskStatus.COMPLETED)
                 return
             }
@@ -183,11 +184,29 @@ class AutomationEngine(
                 data.templates.firstOrNull { it.scene == TemplateScene.GREETING }?.content
                     ?: "您好，我对贵公司的岗位很感兴趣，希望有机会进一步沟通，谢谢！"
             }
-            val keywords = LoopMath.parseLines(task.keywords).ifEmpty { listOf("") }
+            // 单关键词：旧任务填了多个的只搜第一个，其余忽略；不填则浏览推荐职位
+            val keyword = LoopMath.parseLines(task.keywords).firstOrNull() ?: ""
             val filterProfile: FilterProfile? = if (task.filterProfileId > 0) data.filterProfile(task.filterProfileId) else null
             var done = 0
             val blacklistNotified = HashSet<String>()
             val knownNotified = HashSet<String>()
+            val blockedNotified = HashSet<String>()
+            val tagNotified = HashSet<String>()
+            // 岗位屏蔽词/标签黑名单为全局共用（所有任务与平台），不再读任务级字段
+            val blockWords = data.jobBlockWords
+            val tagBlacklist = data.tagBlacklist
+
+            // 跳过提示：日志 + 悬浮窗 step + Toast，同一 key 只提示一次避免刷屏
+            suspend fun notifySkip(msg: String, logMsg: String, key: String, notified: HashSet<String>) {
+                if (!notified.add(key)) return
+                store.log("INFO", logMsg, account.id)
+                _state.update { it.copy(step = msg) }
+                runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
 
             suspend fun recoverAndReopen(keyword: String): Boolean {
                 val restored = runCatching { adapter.recoverToJobList(driver) }.getOrDefault(false)
@@ -203,190 +222,268 @@ class AutomationEngine(
                 }
                 store.log("INFO", "检测到页面偏离，已自动退回职位列表并重新搜索", account.id)
                 return runCatching {
-                    adapter.openSearch(driver, keyword)
+                    adapter.openSearch(driver, keyword) { cancelRequested }
                     if (filterProfile != null) {
                         _state.update { it.copy(step = "设置筛选条件") }
-                        val warnings = adapter.applySearchFilters(driver, filterProfile)
+                        val warnings = adapter.applySearchFilters(driver, filterProfile) { cancelRequested }
                         if (warnings.isNotEmpty()) {
                             store.log("WARN", "筛选部分未生效：${warnings.joinToString("；")}", account.id)
                         }
                     }
                     true
                 }.getOrElse { e ->
+                    if (e is AutomationCancelledException) throw e
                     store.log("WARN", "重新打开搜索失败：${e.message}", account.id)
                     false
                 }
             }
 
-            for (keyword in keywords) {
-                if (cancelRequested || done >= remaining) break
-                _state.update { it.copy(step = if (keyword.isBlank()) "浏览推荐职位" else "搜索「$keyword」") }
-                var opened = false
-                var openAttempts = 0
-                while (!opened) {
-                    try {
-                        adapter.openSearch(driver, keyword)
-                        if (filterProfile != null) {
-                            _state.update { it.copy(step = "设置筛选条件") }
-                            val warnings = adapter.applySearchFilters(driver, filterProfile)
-                            if (warnings.isNotEmpty()) {
-                                store.log("WARN", "筛选部分未生效：${warnings.joinToString("；")}", account.id)
-                            }
+            _state.update { it.copy(step = if (keyword.isBlank()) "浏览推荐职位" else "搜索「$keyword」") }
+            var opened = false
+            var openAttempts = 0
+            while (!opened) {
+                try {
+                    adapter.openSearch(driver, keyword) { cancelRequested }
+                    if (filterProfile != null) {
+                        _state.update { it.copy(step = "设置筛选条件") }
+                        val warnings = adapter.applySearchFilters(driver, filterProfile) { cancelRequested }
+                        if (warnings.isNotEmpty()) {
+                            store.log("WARN", "筛选部分未生效：${warnings.joinToString("；")}", account.id)
                         }
-                        opened = true
-                    } catch (e: Exception) {
-                        openAttempts++
-                        store.log("WARN", "打开搜索被干扰（$openAttempts/2）：${e.message}", account.id)
-                        if (openAttempts >= 2) throw e
-                        driver.sleep(600)
-                        runCatching { adapter.recoverToJobList(driver) }
                     }
+                    opened = true
+                } catch (e: AutomationCancelledException) {
+                    throw e
+                } catch (e: Exception) {
+                    openAttempts++
+                    store.log("WARN", "打开搜索被干扰（$openAttempts/2）：${e.message}", account.id)
+                    if (openAttempts >= 2) throw e
+                    driver.sleep(600)
+                    runCatching { adapter.recoverToJobList(driver) }
                 }
-                var scrollRounds = 0
-                var recoveries = 0
-                val handledKeys = HashSet<String>()
+            }
+            var scrollRounds = 0
+            var recoveries = 0
+            val handledKeys = HashSet<String>()
 
-                while (!cancelRequested && done < remaining && scrollRounds < 40) {
-                    var jobs = adapter.scanJobs(driver)
-                    if (jobs.isEmpty()) {
-                        driver.sleep(450)
-                        jobs = adapter.scanJobs(driver)
-                    }
-                    if (jobs.isEmpty()) {
-                        if (recoveries < 3 && recoverAndReopen(keyword)) {
-                            recoveries++
-                            consecutiveFailures = 0
-                            scrollRounds = 0
-                            continue
-                        }
-                        if (!adapter.scrollJobs(driver)) break
-                        scrollRounds++
+            while (!cancelRequested && done < remaining && scrollRounds < 40) {
+                var jobs = adapter.scanJobs(driver)
+                if (jobs.isEmpty()) {
+                    driver.sleep(450)
+                    jobs = adapter.scanJobs(driver)
+                }
+                if (jobs.isEmpty()) {
+                    if (recoveries < 3 && recoverAndReopen(keyword)) {
+                        recoveries++
+                        consecutiveFailures = 0
+                        // 恢复后不清零滚动轮次：40 轮上限按关键词累计，避免重复逐屏下拉
                         continue
                     }
-                    var appliedThisRound = false
-                    var rescanNeeded = false
-
-                    for (job in jobs) {
-                        if (cancelRequested || done >= remaining) break
-                        if (job.key in handledKeys) continue
-                        handledKeys.add(job.key)
-                        // 黑名单公司优先判断：命中时跳过并给出可见提示
-                        if (store.isCompanyBlacklisted(job.company)) {
-                            store.updateTaskProgress(taskId, addSkipped = 1)
-                            val companyName = sanitizeJobText(job.company)
-                            if (blacklistNotified.add(companyName)) {
-                                val msg = "已跳过黑名单公司：$companyName"
-                                store.log("INFO", "$msg（${sanitizeJobText(job.title)}）", account.id)
-                                _state.update { it.copy(step = msg) }
-                                runCatching {
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                            continue
-                        }
-                        if (store.hasApplication(account.id, job.key)) continue
-                        // 已投递/消息记录中的公司不再重复投递（名单可在“已投递公司名单”中删除或清空）
-                        if (job.company.isNotBlank() && store.hasKnownCompany(account.id, job.company)) {
-                            store.updateTaskProgress(taskId, addSkipped = 1)
-                            val companyName = sanitizeJobText(job.company)
-                            if (knownNotified.add(companyName)) {
-                                val msg = "已跳过已投递公司：$companyName"
-                                store.log("INFO", "$msg（${sanitizeJobText(job.title)}）", account.id)
-                                _state.update { it.copy(step = msg) }
-                                runCatching {
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                            continue
-                        }
-                        if (!JobFilter.accept(job, task)) {
-                            store.updateTaskProgress(taskId, addSkipped = 1)
-                            continue
-                        }
-                        _state.update { it.copy(step = "投递：${sanitizeJobText(job.title)}") }
-                        val rendered = TemplateRenderer.renderForJob(greetingTemplate, job, account.nickname, data.customVars)
-                        val result = runCatching { adapter.applyAndGreet(driver, job, rendered) }
-                            .getOrElse { e -> ApplyResult(ApplyOutcome.FAILED, message = e.message ?: "未知错误") }
-
-                        when (result.outcome) {
-                            ApplyOutcome.APPLIED -> {
-                                if (result.message.contains("未能自动返回职位列表")) {
-                                    store.log("WARN", "打招呼后未返回职位列表，正在重试恢复", account.id)
-                                    runCatching { adapter.recoverToJobList(driver) }
-                                }
-                                val ts = System.currentTimeMillis()
-                                val hr = result.hrName.ifBlank { pickHrName(job.tags) }
-                                store.recordApplied(
-                                    account = account,
-                                    job = job,
-                                    hrName = hr,
-                                    greeting = if (result.greetingSent) rendered else "",
-                                    ts = ts,
-                                    greetingSent = result.greetingSent,
-                                )
-                                store.updateTaskProgress(taskId, addExecuted = 1, addSkipped = 0, addFailed = 0, lastRunAt = ts)
-                                if (!result.greetingSent || result.message.isNotBlank()) {
-                                    store.log("WARN", "已投递 ${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}：${result.message}", account.id)
-                                }
-                                done++
-                                consecutiveFailures = 0
-                                _state.update { it.copy(step = "已投递 ${sanitizeJobText(job.title)}（$done/$remaining）") }
-                                store.log("INFO", "已投递：${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}", account.id)
-                                // 随机间隔，可被暂停打断
-                                val wait = LoopMath.nextDelay(task.intervalMinMs, task.intervalMaxMs)
-                                val waitStart = System.currentTimeMillis()
-                                while (!cancelRequested && System.currentTimeMillis() - waitStart < wait) {
-                                    driver.sleep(250)
-                                }
-                                // 投递后只重新扫描当前这一屏，继续保持从上到下的顺序，不主动滚动
-                                appliedThisRound = true
-                                break
-                            }
-                            ApplyOutcome.ALREADY -> {
-                                store.updateTaskProgress(taskId, addSkipped = 1)
-                            }
-                            ApplyOutcome.FAILED -> {
-                                store.updateTaskProgress(taskId, addFailed = 1)
-                                store.log("WARN", "投递失败：${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}：${result.message}", account.id)
-                                consecutiveFailures++
-                                val pageIssue = result.message.contains("点击职位失败") ||
-                                    result.message.contains("未进入聊天页") ||
-                                    result.message.contains("列表中未找到职位") ||
-                                    result.message.contains("未找到沟通按钮")
-                                if ((pageIssue || consecutiveFailures >= 2) && recoveries < 3 &&
-                                    recoverAndReopen(keyword)
-                                ) {
-                                    recoveries++
-                                    consecutiveFailures = 0
-                                    scrollRounds = 0
-                                    rescanNeeded = true
-                                }
-                                if (consecutiveFailures >= 3) {
-                                    throw AutomationException("连续 3 次投递失败：${result.message}")
-                                }
-                            }
-                        }
-                        if (rescanNeeded) break
-                    }
-                    // 刚刚有投递或页面已恢复：重新扫描当前屏，继续顺序处理其余职位
-                    if (appliedThisRound || rescanNeeded) continue
-                    if (cancelRequested || done >= remaining) break
                     if (!adapter.scrollJobs(driver)) break
                     scrollRounds++
+                    _state.update { it.copy(step = "正在浏览职位列表（第 ${scrollRounds + 1} 屏）") }
+                    continue
                 }
+                var appliedThisRound = false
+                var rescanNeeded = false
+                val screenSkipReasons = LinkedHashMap<String, Int>()
+                fun countScreenSkip(reason: String) {
+                    screenSkipReasons[reason] = (screenSkipReasons[reason] ?: 0) + 1
+                }
+
+                for (job in jobs) {
+                    if (cancelRequested || done >= remaining) break
+                    if (job.key in handledKeys) {
+                        countScreenSkip("已处理")
+                        continue
+                    }
+                    handledKeys.add(job.key)
+                    // 黑名单公司优先判断：命中时跳过并给出可见提示
+                    if (store.isCompanyBlacklisted(job.company)) {
+                        store.updateTaskProgress(taskId, addSkipped = 1)
+                        countScreenSkip("黑名单公司")
+                        val companyName = sanitizeJobText(job.company)
+                        val msg = "已跳过黑名单公司：$companyName"
+                        notifySkip(msg, "$msg（${sanitizeJobText(job.title)}）", companyName, blacklistNotified)
+                        continue
+                    }
+                    if (store.hasApplication(account.id, job.key)) {
+                        countScreenSkip("已投递职位")
+                        continue
+                    }
+                    // 已投递/消息记录中的公司不再重复投递（名单可在“已投递公司名单”中删除或清空）
+                    if (job.company.isNotBlank() && store.hasKnownCompany(account.id, job.company)) {
+                        store.updateTaskProgress(taskId, addSkipped = 1)
+                        countScreenSkip("已投递公司")
+                        val companyName = sanitizeJobText(job.company)
+                        val msg = "已跳过已投递公司：$companyName"
+                        notifySkip(msg, "$msg（${sanitizeJobText(job.title)}）", companyName, knownNotified)
+                        continue
+                    }
+                    // 岗位屏蔽词（列表阶段：职位名/公司/标签命中）
+                    val blockedWord = JobFilter.matchedBlockWord(job, blockWords)
+                    if (blockedWord != null) {
+                        store.updateTaskProgress(taskId, addSkipped = 1)
+                        countScreenSkip("屏蔽词")
+                        val msg = "已跳过含屏蔽词「$blockedWord」的职位：${sanitizeJobText(job.title)}"
+                        notifySkip(
+                            msg,
+                            "$msg（${sanitizeJobText(job.company)}）",
+                            "${job.company}|$blockedWord",
+                            blockedNotified,
+                        )
+                        continue
+                    }
+                    // 标签黑名单（职位卡片标签命中）
+                    val blockedTag = JobFilter.matchedTagBlacklist(job, tagBlacklist)
+                    if (blockedTag != null) {
+                        store.updateTaskProgress(taskId, addSkipped = 1)
+                        countScreenSkip("标签黑名单")
+                        val msg = "已跳过含黑名单标签「$blockedTag」的职位：${sanitizeJobText(job.title)}"
+                        notifySkip(
+                            msg,
+                            "$msg（${sanitizeJobText(job.company)}）",
+                            "${job.company}|$blockedTag",
+                            tagNotified,
+                        )
+                        continue
+                    }
+                    val excludeCompany = JobFilter.matchedExcludeCompany(job, task)
+                    if (excludeCompany != null) {
+                        store.updateTaskProgress(taskId, addSkipped = 1)
+                        countScreenSkip("排除公司")
+                        val msg = "已跳过排除公司：${sanitizeJobText(job.company)}"
+                        notifySkip(
+                            msg,
+                            "$msg（${sanitizeJobText(job.title)}）",
+                            job.company,
+                            blacklistNotified,
+                        )
+                        continue
+                    }
+                    _state.update { it.copy(step = "投递：${sanitizeJobText(job.title)}") }
+                    val rendered = TemplateRenderer.renderForJob(greetingTemplate, job, account.nickname, data.customVars)
+                    val result = runCatching {
+                        adapter.applyAndGreet(driver, job, rendered, blockWords) { cancelRequested }
+                    }.getOrElse { e ->
+                        if (e is AutomationCancelledException) {
+                            ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停")
+                        } else {
+                            ApplyResult(ApplyOutcome.FAILED, message = e.message ?: "未知错误")
+                        }
+                    }
+
+                    when (result.outcome) {
+                        ApplyOutcome.APPLIED -> {
+                            if (result.message.contains("未能自动返回职位列表")) {
+                                store.log("WARN", "打招呼后未返回职位列表，正在重试恢复", account.id)
+                                runCatching { adapter.recoverToJobList(driver) }
+                            }
+                            val ts = System.currentTimeMillis()
+                            val hr = result.hrName.ifBlank { pickHrName(job.tags) }
+                            store.recordApplied(
+                                account = account,
+                                job = job,
+                                hrName = hr,
+                                greeting = if (result.greetingSent) rendered else "",
+                                ts = ts,
+                                greetingSent = result.greetingSent,
+                            )
+                            store.updateTaskProgress(taskId, addExecuted = 1, addSkipped = 0, addFailed = 0, lastRunAt = ts)
+                            if (!result.greetingSent || result.message.isNotBlank()) {
+                                store.log("WARN", "已投递 ${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}：${result.message}", account.id)
+                            }
+                            done++
+                            consecutiveFailures = 0
+                            _state.update { it.copy(step = "已投递 ${sanitizeJobText(job.title)}（$done/$remaining）") }
+                            store.log("INFO", "已投递：${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}", account.id)
+                            // 随机间隔，可被暂停打断
+                            val wait = LoopMath.nextDelay(task.intervalMinMs, task.intervalMaxMs)
+                            val waitStart = System.currentTimeMillis()
+                            while (!cancelRequested && System.currentTimeMillis() - waitStart < wait) {
+                                driver.sleep(250)
+                            }
+                            // 投递后只重新扫描当前这一屏，继续保持从上到下的顺序，不主动滚动
+                            appliedThisRound = true
+                            break
+                        }
+                        ApplyOutcome.ALREADY -> {
+                            store.updateTaskProgress(taskId, addSkipped = 1)
+                            countScreenSkip("已沟通")
+                        }
+                        ApplyOutcome.SKIPPED_BLOCKED -> {
+                            // 职位详情含屏蔽词：计跳过并提示，不计失败
+                            store.updateTaskProgress(taskId, addSkipped = 1)
+                            countScreenSkip("详情屏蔽词")
+                            val word = result.matchedWord.ifBlank { "屏蔽词" }
+                            val msg = "已跳过含屏蔽词「$word」的职位：${sanitizeJobText(job.title)}"
+                            notifySkip(
+                                msg,
+                                "$msg（${sanitizeJobText(job.company)}，职位详情命中）",
+                                "${job.company}|$word",
+                                blockedNotified,
+                            )
+                        }
+                        ApplyOutcome.CANCELLED -> {
+                            // 暂停中止：不计失败、不计跳过，结束本轮
+                            store.log("INFO", "已暂停，未投递：${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}", account.id)
+                        }
+                        ApplyOutcome.FAILED -> {
+                            store.updateTaskProgress(taskId, addFailed = 1)
+                            store.log("WARN", "投递失败：${sanitizeJobText(job.company)} · ${sanitizeJobText(job.title)}：${result.message}", account.id)
+                            consecutiveFailures++
+                            val pageIssue = result.message.contains("点击职位失败") ||
+                                result.message.contains("未进入聊天页") ||
+                                result.message.contains("列表中未找到职位") ||
+                                result.message.contains("未找到沟通按钮")
+                            if ((pageIssue || consecutiveFailures >= 2) && recoveries < 3 &&
+                                recoverAndReopen(keyword)
+                            ) {
+                                recoveries++
+                                consecutiveFailures = 0
+                                // 恢复后不清零滚动轮次（见 BUG-031）
+                                rescanNeeded = true
+                            }
+                            if (consecutiveFailures >= 3) {
+                                throw AutomationException("连续 3 次投递失败：${result.message}")
+                            }
+                        }
+                    }
+                    if (rescanNeeded) break
+                }
+                // 刚刚有投递或页面已恢复：重新扫描当前屏，继续顺序处理其余职位
+                if (appliedThisRound || rescanNeeded) continue
+                if (cancelRequested || done >= remaining) break
+                val scrolled = adapter.scrollJobs(driver)
+                if (screenSkipReasons.isNotEmpty()) {
+                    val summary = screenSkipReasons.entries.joinToString("、") { "${it.key} ${it.value}" }
+                    store.log(
+                        "INFO",
+                        "第 ${scrollRounds + 1} 屏职位已全部跳过（$summary）" +
+                            if (scrolled) "，继续浏览下一屏" else "，已无更多职位",
+                        account.id,
+                    )
+                }
+                if (!scrolled) break
+                scrollRounds++
+                _state.update { it.copy(step = "正在浏览职位列表（第 ${scrollRounds + 1} 屏）") }
             }
 
             val finalStatus = if (cancelRequested) TaskStatus.PAUSED else TaskStatus.COMPLETED
             store.updateTaskProgress(taskId, status = finalStatus)
             store.log("INFO", "海投结束：本轮投递 $done 条，状态${finalStatus.label}", account.id)
-        } catch (e: Exception) {
-            store.log("ERROR", "海投中断：${e.message ?: "未知错误"}", account.id)
+        } catch (e: AutomationCancelledException) {
+            store.log("INFO", "海投已暂停", account.id)
             store.setTaskStatus(taskId, TaskStatus.PAUSED)
-            notifier.alert("海投任务已暂停", e.message ?: "请打开应用查看日志")
+        } catch (e: Exception) {
+            if (cancelRequested) {
+                store.log("INFO", "海投已暂停", account.id)
+                store.setTaskStatus(taskId, TaskStatus.PAUSED)
+            } else {
+                store.log("ERROR", "海投中断：${e.message ?: "未知错误"}", account.id)
+                store.setTaskStatus(taskId, TaskStatus.PAUSED)
+                notifier.alert("海投任务已暂停", e.message ?: "请打开应用查看日志")
+            }
         } finally {
             val canceledByUser = cancelRequested
             if (canceledByUser) {
@@ -697,6 +794,9 @@ class AutomationEngine(
                     }
                     store.removeMalformedConversations(active.id, platform)
                     for (s in scanned) {
+                        // 数据日期一并同步：优先用平台列表显示的时间，解析不了才用同步时刻
+                        val syncNow = System.currentTimeMillis()
+                        val platformTs = PlatformTimeParser.parse(s.timeText, syncNow)
                         val changed = store.upsertScannedConversation(
                             accountId = active.id,
                             platform = platform,
@@ -704,10 +804,12 @@ class AutomationEngine(
                             company = s.company,
                             jobTitle = s.jobTitle,
                             preview = s.preview,
-                            ts = System.currentTimeMillis(),
+                            ts = platformTs ?: syncNow,
                             unread = s.unread,
                             previewIsOurs = s.previewIsOurs,
                             salary = s.salary,
+                            tsIsPlatformTime = platformTs != null,
+                            platformTimeText = s.timeText.trim(),
                         )
                         if (changed) updated++
                     }

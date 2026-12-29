@@ -28,6 +28,7 @@ private fun isNoiseAfterSalary(s: String): Boolean {
     if (t in financingSet) return true
     if (hrLikeRegex.containsMatchIn(t)) return true
     if (t.contains("回复") || t.contains("活跃")) return true
+    if (t.endsWith("…") || t.endsWith("...")) return true
     return false
 }
 
@@ -73,14 +74,19 @@ internal fun parseZhaopinJobCards(nodes: List<ZhaopinJobNode>): List<JobCard> {
         val title = inlineTitle ?: preferred ?: fallbackTitle ?: continue
         if (title.length > 40) continue
 
-        val partsAfterCompany = parts.drop(companyIdx + 1).filter { it.isNotBlank() && it.length <= 30 }
+        // 公司之后合并段里的融资/规模/HR/活跃信息不是标签行小标签，剔除
+        val partsAfterCompany = parts.drop(companyIdx + 1)
+            .filter { it.isNotBlank() && it.length <= 30 && !isNoiseAfterSalary(it) && !JobListParser.isTagRowBoundary(it) }
+        // 标签行是单独的合并文本（如「本科 · 5-10年 · 系统测试」），拆成单个标签
         val nearbyTags = nearby
             .filter {
                 it !== node && it.text.trim() != title && it.text.contains("·") && it.text.length <= 60 &&
                     !it.text.contains("推荐职位")
             }
-            .map { it.text.trim() }
-        val tags = (partsAfterCompany + nearbyTags).distinct().take(8)
+            .flatMap { it.text.split(Regex("\\s*[·｜|]\\s*")) }
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it.length <= 30 && !isNoiseAfterSalary(it) && !JobListParser.isTagRowBoundary(it) }
+        val tags = (nearbyTags + partsAfterCompany).distinct().take(5)
 
         val card = JobCard(title = title, company = company, salary = salary, tags = tags)
         out.putIfAbsent(card.key, card)

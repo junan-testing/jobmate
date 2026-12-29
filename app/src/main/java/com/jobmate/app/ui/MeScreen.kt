@@ -58,7 +58,7 @@ fun MeScreen(
     onOpenPrivacy: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenVariables: () -> Unit,
-    onOpenBlacklist: () -> Unit,
+    onOpenBlockManage: () -> Unit,
     onOpenAppliedCompanies: () -> Unit,
 ) {
     val app = rememberApp()
@@ -174,9 +174,9 @@ fun MeScreen(
                 IosDivider(inset = 54.dp)
                 SettingsRow(
                     iconRes = R.drawable.ic_ix_forbid,
-                    title = "屏蔽公司",
-                    subtitle = "命中后不再自动投递（${data.companyBlacklist.size} 家）",
-                    onClick = onOpenBlacklist,
+                    title = "屏蔽管理",
+                    subtitle = "屏蔽公司 ${data.companyBlacklist.size} 家 · 岗位屏蔽词 ${data.jobBlockWords.size} 个 · 标签黑名单 ${data.tagBlacklist.size} 个，所有任务共用",
+                    onClick = onOpenBlockManage,
                 )
                 IosDivider(inset = 54.dp)
                 SettingsRow(

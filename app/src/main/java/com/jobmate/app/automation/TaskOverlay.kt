@@ -172,7 +172,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         }
         titleView?.text = if (running) "海投助手 · 投递中" else "海投助手 · 已暂停"
         val executed = task?.executed ?: 0
-        val total = task?.maxTotal ?: 0
+        val total = task?.deliveryCap ?: 0
         val pct = if (total > 0) (executed * 100 / total).coerceIn(0, 100) else 0
         progressText?.text = "已投递 $executed/$total（$pct%）"
         bar?.progress = pct
@@ -828,7 +828,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         val state = app.engine.state.value
         if (data.tasks.none { it.id == selectedTaskId }) {
             selectedTaskId = data.tasks.firstOrNull { it.id == lastTaskId }?.id
-                ?: data.tasks.firstOrNull { it.maxTotal <= 0 || it.executed < it.maxTotal }?.id
+                ?: data.tasks.firstOrNull { it.deliveryCap <= 0 || it.executed < it.deliveryCap }?.id
                 ?: data.tasks.firstOrNull()?.id
                 ?: 0L
         }
@@ -837,12 +837,12 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             val selected = task.id == selectedTaskId
             val status = when {
                 active -> "运行中"
-                task.maxTotal > 0 && task.executed >= task.maxTotal -> "已完成"
+                task.deliveryCap > 0 && task.executed >= task.deliveryCap -> "已完成"
                 task.executed > 0 -> "未完成"
                 else -> "未开始"
             }
             val row = TextView(service).apply {
-                text = "${task.name} · $status  ${task.executed}/${task.maxTotal}"
+                text = "${task.name} · $status  ${task.executed}/${task.deliveryCap}"
                 textSize = 12f
                 setTextColor(
                     if (active || selected) Color.parseColor("#0062CE") else Color.parseColor("#111827"),
@@ -891,7 +891,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
             return
         }
         val task = latestData?.tasks?.firstOrNull { it.id == selectedTaskId }
-        val finished = task != null && task.maxTotal > 0 && task.executed >= task.maxTotal
+        val finished = task != null && task.deliveryCap > 0 && task.executed >= task.deliveryCap
         val accountEnabled = task != null && latestData?.account(task.accountId)?.enabled == true
         mainBtn?.text = when {
             task == null -> "开始投递"
@@ -924,7 +924,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         syncBtn?.text = "同步消息"
         if (task != null) {
             val executed = task.executed
-            val total = task.maxTotal
+            val total = task.deliveryCap
             val pct = if (total > 0) (executed * 100 / total).coerceIn(0, 100) else 0
             val finished = total > 0 && executed >= total
             progressText?.text = "已投递 $executed/$total（$pct%）"
@@ -959,6 +959,7 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         }
         val state = app.engine.state.value
         if (state.running && state.taskId > 0L) {
+            stepText?.text = "正在暂停…"
             app.engine.pauseTask(state.taskId)
             scheduleAutoCollapse()
             return
@@ -977,10 +978,10 @@ class TaskOverlay(private val service: AutoAccessibilityService) {
         val data = app.store.data.value
         val candidate = data.tasks.firstOrNull {
             it.id == selectedTaskId &&
-                (it.maxTotal <= 0 || it.executed < it.maxTotal) &&
+                (it.deliveryCap <= 0 || it.executed < it.deliveryCap) &&
                 data.account(it.accountId)?.enabled == true
         } ?: data.tasks.firstOrNull { task ->
-            data.account(task.accountId)?.enabled == true && (task.maxTotal <= 0 || task.executed < task.maxTotal)
+            data.account(task.accountId)?.enabled == true && (task.deliveryCap <= 0 || task.executed < task.deliveryCap)
         } ?: data.tasks.firstOrNull { task -> data.account(task.accountId)?.enabled == true }
         if (candidate != null) {
             if (resumePending) return

@@ -53,6 +53,11 @@ class BossAdapterFlowTest {
                     el("Android开发工程师", 60, 900, resId = "com.hpbr.bosszhipin:id/tv_position_name"),
                     el("20-30K", 800, 900, resId = "com.hpbr.bosszhipin:id/tv_salary_statue"),
                     el("某某科技", 60, 960, resId = "com.hpbr.bosszhipin:id/tv_company_name"),
+                    el("B轮", 300, 960),
+                    el("100-499人", 420, 960),
+                    el("3-5年", 60, 990),
+                    el("本科", 200, 990),
+                    el("双休", 320, 990),
                     el("张女士", 60, 1020, resId = "com.hpbr.bosszhipin:id/tv_employer"),
                     el("iOS开发工程师", 60, 1500, resId = "com.hpbr.bosszhipin:id/tv_position_name"),
                     el("15-20K", 800, 1500, resId = "com.hpbr.bosszhipin:id/tv_salary_statue"),
@@ -208,7 +213,9 @@ class BossAdapterFlowTest {
         assertEquals("Android开发工程师", jobs[0].title)
         assertEquals("20-30K", jobs[0].salary)
         assertEquals("某某科技", jobs[0].company)
-        assertEquals("张女士", jobs[0].tags.firstOrNull())
+        // tags 只取标签行小标签，HR（张女士）与公司信息（B轮/规模）不进 tags
+        assertEquals(listOf("3-5年", "本科", "双休"), jobs[0].tags)
+        assertEquals(emptyList<String>(), jobs[1].tags)
         assertEquals("iOS开发工程师", jobs[1].title)
         assertEquals("另一科技", jobs[1].company)
     }

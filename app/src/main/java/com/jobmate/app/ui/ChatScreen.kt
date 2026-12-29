@@ -238,7 +238,7 @@ fun ChatScreen(convId: Long, data: LoadedData, onBack: () -> Unit) {
                         Modifier.clip(RoundedCornerShape(18.dp)).background(colors.card)
                             .clickable {
                                 input = TemplateRenderer.render(
-                                    template.content, conv.jobTitle, conv.company,
+                                    template.content, conv.jobTitle,
                                     data.account(conv.accountId)?.nickname ?: data.myName,
                                     data.customVars,
                                 )

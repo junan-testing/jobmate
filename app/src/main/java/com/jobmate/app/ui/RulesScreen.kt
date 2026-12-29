@@ -3,7 +3,9 @@ package com.jobmate.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +25,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,14 +43,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,8 +67,9 @@ import com.jobmate.app.core.Formatters
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.Platform
 import com.jobmate.app.core.Template
+import com.jobmate.app.core.TemplateRenderer
 import com.jobmate.app.core.TemplateScene
-import com.jobmate.app.data.DataStore
+import com.jobmate.app.core.VariableOrder
 import com.jobmate.app.ui.components.EmptyState
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
@@ -66,6 +78,7 @@ import com.jobmate.app.ui.components.IosDialog
 import com.jobmate.app.ui.components.IosField
 import com.jobmate.app.ui.components.IosPill
 import com.jobmate.app.ui.components.IosRow
+import com.jobmate.app.ui.components.IosSearchField
 import com.jobmate.app.ui.components.IosSegmented
 import com.jobmate.app.ui.components.IosSwitch
 import com.jobmate.app.ui.components.SectionHeader
@@ -89,6 +102,8 @@ fun RulesScreen(data: LoadedData, onBack: () -> Unit) {
             account = editingAccount,
             rule = rule,
             templates = templates,
+            customVars = data.customVars,
+            builtinVarOrder = data.builtinVarOrder,
             onBack = { openAccountId = 0L },
             onSave = { updated ->
                 scope.launch {
@@ -245,13 +260,14 @@ private fun RuleEditorScreen(
     account: Account,
     rule: FollowUpRule,
     templates: List<Template>,
+    customVars: Map<String, String>,
+    builtinVarOrder: List<String>,
     onBack: () -> Unit,
     onSave: (FollowUpRule) -> Unit,
 ) {
     val colors = Ios.colors
-    val initialTemplate = remember(templates, rule.template) {
-        rule.template.ifBlank { templates.firstOrNull()?.content ?: DataStore.DEFAULT_FOLLOW_UP_TEMPLATE }
-    }
+    // 追聊内容默认为空：不预填模板文本，用户自己填写或点选上方模板
+    val initialTemplate = remember(rule.template) { rule.template }
     val initialStart = remember { Formatters.minutesToHHmm(rule.startMinute) }
     val initialEnd = remember { Formatters.minutesToHHmm(rule.endMinute) }
     var enabled by remember { mutableStateOf(rule.enabled) }
@@ -260,7 +276,20 @@ private fun RuleEditorScreen(
     var minIntervalDays by remember { mutableStateOf(rule.minIntervalDays.toString()) }
     var start by remember { mutableStateOf(initialStart) }
     var end by remember { mutableStateOf(initialEnd) }
-    var template by remember { mutableStateOf(initialTemplate) }
+    var templateField by remember {
+        mutableStateOf(TextFieldValue(initialTemplate, TextRange(initialTemplate.length)))
+    }
+    val template: String = templateField.text
+    val scope = rememberCoroutineScope()
+    var showVarSheet by remember { mutableStateOf(false) }
+
+    fun insertToken(token: String) {
+        val sel = templateField.selection
+        val start = minOf(sel.start, sel.end).coerceIn(0, template.length)
+        val end = maxOf(sel.start, sel.end).coerceIn(0, template.length)
+        val next = template.substring(0, start) + token + template.substring(end)
+        templateField = TextFieldValue(next, TextRange(start + token.length))
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var pickerTarget by remember { mutableStateOf<String?>(null) }
     var pendingTemplate by remember { mutableStateOf<Template?>(null) }
@@ -281,11 +310,11 @@ private fun RuleEditorScreen(
     val delaySummary = delayHours.trim().toIntOrNull()?.let { "$it 小时" } ?: "—"
     val countSummary = maxCount.trim().toIntOrNull()?.let { "$it 次" } ?: "—"
     val intervalSummary = minIntervalDays.trim().toIntOrNull()?.let { "$it 天" } ?: "—"
-    val previewText = template
-        .replace("{岗位}", "岗位名")
-        .replace("{公司}", "公司名")
-        .replace("{姓名}", "你的称呼")
-        .ifBlank { "填写追聊内容后，这里会显示预览" }
+    val previewText = if (template.isBlank()) {
+        "填写追聊内容后，这里会显示预览"
+    } else {
+        TemplateRenderer.render(template, jobTitle = "岗位名", name = "你的称呼", extraVars = customVars)
+    }
 
     fun attemptBack() {
         if (dirty) confirmDiscard = true else onBack()
@@ -298,7 +327,11 @@ private fun RuleEditorScreen(
     fun chooseTemplate(item: Template) {
         val current = template.trim()
         val isTemplateContent = current.isEmpty() || templates.any { it.content.trim() == current }
-        if (isTemplateContent) template = item.content else pendingTemplate = item
+        if (isTemplateContent) {
+            templateField = TextFieldValue(item.content, TextRange(item.content.length))
+        } else {
+            pendingTemplate = item
+        }
     }
 
     fun save() {
@@ -472,32 +505,85 @@ private fun RuleEditorScreen(
                     } else {
                         Text("暂无追聊模板，可直接编写下面的内容。", fontSize = 12.sp, color = colors.secondary)
                     }
-                    Text("插入变量", fontSize = 12.sp, color = colors.secondary)
+                    val automationVars = VariableOrder.applyOrder(
+                        listOf("{岗位}", "{姓名}"), builtinVarOrder,
+                    ) { it }
+                    Text("自动化变量", fontSize = 12.sp, color = colors.secondary)
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        listOf("{岗位}", "{公司}", "{姓名}").forEach { token ->
-                            Box(
-                                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
-                                    .background(colors.fill)
-                                    .clickable { template += token }
-                                    .padding(horizontal = 6.dp),
-                                contentAlignment = Alignment.Center,
+                        automationVars.forEach { token ->
+                            VarChip(token) { insertToken(token) }
+                        }
+                    }
+                    Text("自定义变量（可右划）", fontSize = 12.sp, color = colors.secondary)
+                    if (customVars.isEmpty()) {
+                        Text(
+                            "暂无自定义变量，可在变量管理添加",
+                            fontSize = 12.sp, color = colors.secondary,
+                        )
+                    } else {
+                        val customScroll = rememberScrollState()
+                        val canScrollForward by remember {
+                            derivedStateOf { customScroll.canScrollForward }
+                        }
+                        val fadeAlpha by animateFloatAsState(
+                            targetValue = if (canScrollForward) 1f else 0f,
+                            label = "custom-var-fade",
+                        )
+                        Box(Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(customScroll)
+                                    .padding(end = 36.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(token, fontSize = 13.sp, color = colors.accentText)
+                                customVars.keys.take(8).forEach { name ->
+                                    VarChip("{$name}") { insertToken("{$name}") }
+                                }
+                                VarChip("更多 ›") { showVarSheet = true }
+                            }
+                            if (fadeAlpha > 0f) {
+                                Box(
+                                    Modifier.align(Alignment.CenterEnd).alpha(fadeAlpha),
+                                ) {
+                                    Box(
+                                        Modifier.size(width = 44.dp, height = 44.dp)
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(Color.Transparent, colors.card),
+                                                ),
+                                            ),
+                                    )
+                                    Box(
+                                        Modifier.align(Alignment.CenterEnd)
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.fill)
+                                            .clickable {
+                                                scope.launch {
+                                                    customScroll.animateScrollTo(
+                                                        customScroll.value + 180,
+                                                    )
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text("›", fontSize = 16.sp, color = colors.accentText)
+                                    }
+                                }
                             }
                         }
                     }
                     IosField(
-                        value = template,
-                        onValueChange = { template = it },
+                        value = templateField,
+                        onValueChange = { templateField = it },
                         placeholder = "输入追聊内容",
                         label = "追聊内容",
                         singleLine = false,
                         minLines = 4,
                         required = true,
-                        hint = "必填：点击上方变量可快速插入",
+                        hint = "必填：点击上方变量可插入到光标处",
                     )
                     Text("发送预览", fontSize = 12.sp, color = colors.secondary)
                     Box(
@@ -526,6 +612,17 @@ private fun RuleEditorScreen(
         IosButton("保存设置", { save() }, Modifier.fillMaxWidth().padding(16.dp))
     }
 
+    if (showVarSheet) {
+        CustomVarSheet(
+            customVars = customVars,
+            onDismiss = { showVarSheet = false },
+            onPick = { name ->
+                insertToken("{$name}")
+                showVarSheet = false
+            },
+        )
+    }
+
     pickerTarget?.let { target ->
         val isStart = target == "start"
         val initialMinute = (
@@ -548,7 +645,7 @@ private fun RuleEditorScreen(
             title = "替换追聊内容",
             onDismiss = { pendingTemplate = null },
             onConfirm = {
-                template = target.content
+                templateField = TextFieldValue(target.content, TextRange(target.content.length))
                 pendingTemplate = null
             },
             confirmText = "替换",
@@ -671,6 +768,88 @@ private fun TimePickerDialog(
                     height = 44.dp,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun VarChip(label: String, onClick: () -> Unit) {
+    val colors = Ios.colors
+    Box(
+        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+            .background(colors.fill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 13.sp, color = colors.accentText, maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomVarSheet(
+    customVars: Map<String, String>,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val colors = Ios.colors
+    var query by remember { mutableStateOf("") }
+    val filtered = if (query.isBlank()) {
+        customVars.entries.toList()
+    } else {
+        val q = query.trim()
+        customVars.entries.filter {
+            it.key.contains(q, ignoreCase = true) || it.value.contains(q, ignoreCase = true)
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(),
+        containerColor = colors.card,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text(
+                "自定义变量",
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.text,
+            )
+            IosSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "搜索自定义变量",
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+            if (filtered.isEmpty()) {
+                Text(
+                    "没有找到包含「${query.trim()}」的自定义变量，换个关键词或清空搜索。",
+                    fontSize = 13.sp, color = colors.secondary, lineHeight = 19.sp,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    items(filtered, key = { it.key }) { entry ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(entry.key) }
+                                .padding(horizontal = 4.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "{${entry.key}}",
+                                fontSize = 15.sp, color = colors.accentText,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                entry.value.ifBlank { "（空）" },
+                                fontSize = 13.sp, color = colors.secondary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(28.dp))
         }
     }
 }

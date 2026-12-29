@@ -1,0 +1,42 @@
+version: "1.0"
+name: android-ci
+displayName: Android CI（单测+Lint+打包）
+stages:
+  - name: build
+    displayName: 构建验证
+    strategy: naturally
+    trigger: auto
+    steps:
+      - step: build@android
+        name: android-ci
+        displayName: 单元测试、Lint 与 Debug 打包
+        jdkVersion: "17"
+        gradleVersion: "9.0"
+        buildToolsVersion: 34.0.0
+        commands:
+          - "chmod +x ./gradlew"
+          - "sed -i 's#^distributionUrl=.*#distributionUrl=https\\\\://mirrors.cloud.tencent.com/gradle/gradle-8.7-bin.zip#' gradle/wrapper/gradle-wrapper.properties"
+          - "rm -f ~/.gradle/init.gradle"
+          - "./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain"
+        artifacts:
+          - name: BUILD_ARTIFACT
+            path:
+              - ./app/build/outputs/apk/
+        caches:
+          - ~/.gradle/caches
+          - ~/.gradle/wrapper
+        notify: []
+        strategy:
+          retry: "0"
+triggers:
+  push:
+    branches:
+      prefix:
+        - main
+        - develop
+  pr:
+    branches:
+      prefix:
+        - main
+variables:
+  GIT_DEPTH: 1
