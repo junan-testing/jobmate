@@ -44,6 +44,7 @@ internal suspend fun UiDriver.sendChatMessage(
     sendSelectors: List<UiSelector>,
     fallbackSendTap: Pair<Float, Float>? = null,
     preferPaste: Boolean = true,
+    shouldCancel: () -> Boolean = { false },
 ): Boolean {
     if (text.isBlank()) return false
     val target = text.trim()
@@ -129,9 +130,15 @@ internal suspend fun UiDriver.sendChatMessage(
         sleep(650)
     }
 
+    // 暂停检查：点暂停后绝不再发送（BUG-034）；已输入未发送的草稿清掉避免误发
+    if (shouldCancel()) {
+        runCatching { findLastEdit()?.let { typeElement(it, "", submit = false) } }
+        return false
+    }
     // 输入框仍有文字就必须真正尝试发送；不能因为页面上出现相同文字就当作已发送
     var attempts = 0
     while (attempts < 2 && (attempts == 0 || inputHasText())) {
+        if (shouldCancel()) return false
         val editNow = findLastEdit() ?: edit
         var button = findSendButton()
         if (button == null) {
@@ -218,31 +225,76 @@ internal suspend fun UiDriver.backTimes(n: Int) {
     }
 }
 
-/** 在当前打开的筛选面板里按文本点选一个选项；面板内可滚动查找。 */
-internal suspend fun UiDriver.pickOptionByText(value: String): Boolean {
+/**
+ * 在当前打开的筛选面板里按文本点选一个选项；面板内可滚动查找。
+ * 选项已可见直接点；每次滑动后比对页面签名，无变化判定已到顶/到底并停止，
+ * 不再无条件继续上拉/下拉（BUG-035）。shouldCancel 为 true 时抛 AutomationCancelledException。
+ */
+internal suspend fun UiDriver.pickOptionByText(
+    value: String,
+    shouldCancel: () -> Boolean = { false },
+): Boolean {
     val selector = UiSelector(text = value)
     val contained = UiSelector(textContains = value)
-    var found = false
-    for (i in 0..10) {
-        if (exists(selector) || exists(contained)) {
-            if (click(selector) || click(contained)) { found = true } else { found = false }
-            break
-        }
-        scrollForward()
-        sleep(400)
+
+    suspend fun tryClickVisible(): Boolean? {
+        // 只点屏幕内可见的节点，避免点到面板外/已滚出屏幕的同名节点
+        val h = screenHeight().coerceAtLeast(1)
+        val el = (findElements(selector, 4) + findElements(contained, 4))
+            .firstOrNull { it.bottom > 0 && it.top < h && it.right > it.left }
+            ?: return null
+        return clickElement(el)
     }
-    if (!found) {
-        for (i in 0..10) {
-            if (exists(selector) || exists(contained)) {
-                if (click(selector) || click(contained)) { found = true } else { found = false }
-                break
-            }
-            scrollBackward()
+
+    suspend fun searchDirection(forward: Boolean): Boolean {
+        repeat(10) {
+            if (shouldCancel()) throw AutomationCancelledException()
+            tryClickVisible()?.let { return it }
+            val before = com.jobmate.app.core.AutomationGuards.pageSignature(allTexts())
+            if (forward) scrollForward() else scrollBackward()
             sleep(400)
+            val after = com.jobmate.app.core.AutomationGuards.pageSignature(allTexts())
+            if (com.jobmate.app.core.AutomationGuards.reachedScrollBoundary(before, after)) {
+                // 已到顶/到底：最后再确认一次选项是否就在当前屏
+                return tryClickVisible() ?: false
+            }
         }
+        return tryClickVisible() ?: false
     }
+
+    val found = searchDirection(forward = true) || searchDirection(forward = false)
     if (found) sleep(500)
     return found
+}
+
+/**
+ * 向搜索框输入关键词：点击聚焦 → 重新定位输入框 → 输入 → 回读校验，
+ * 失败在当前页重试（粘贴兜底），不整流程重入职位页（BUG-036）。
+ * 旧逻辑直接对首次找到的 EditText 做 SET_TEXT 且不回读，节点未聚焦/已失效时
+ * 输入静默失败，随后抛错导致引擎退回职位页重走。
+ */
+internal suspend fun UiDriver.typeSearchKeyword(
+    keyword: String,
+    shouldCancel: () -> Boolean = { false },
+): Boolean {
+    repeat(3) { attempt ->
+        if (shouldCancel()) throw AutomationCancelledException()
+        val input = findElements(UiSelector(className = "EditText"), 4).firstOrNull()
+            ?: return false
+        if (com.jobmate.app.core.AutomationGuards.searchInputMatches(input.text, keyword)) return true
+        clickElement(input)
+        sleep(350)
+        val focused = findElements(UiSelector(className = "EditText"), 4).firstOrNull() ?: input
+        val typed = if (attempt == 1) pasteInto(focused, keyword) else typeElement(focused, keyword)
+        sleep(350)
+        val readback = findElements(UiSelector(className = "EditText"), 4)
+            .firstOrNull()?.text.orEmpty()
+        if (typed && com.jobmate.app.core.AutomationGuards.searchInputMatches(readback, keyword)) {
+            return true
+        }
+        if (com.jobmate.app.core.AutomationGuards.searchInputMatches(readback, keyword)) return true
+    }
+    return false
 }
 
 /** 点击筛选页左侧分类栏（左侧 28% 宽度内的同名文字），用于把右侧列表滚动到对应分组。 */

@@ -17,6 +17,7 @@ import com.jobmate.app.automation.clickAny
 import com.jobmate.app.automation.editTextSelector
 import com.jobmate.app.automation.pickHrName
 import com.jobmate.app.automation.pickOptionByText
+import com.jobmate.app.automation.typeSearchKeyword
 import com.jobmate.app.automation.clickLeftNav
 import com.jobmate.app.automation.readProfileName
 import com.jobmate.app.automation.readTopName
@@ -153,9 +154,9 @@ class ZhaopinAdapter : PlatformAdapter {
         driver.sleep(700)
         if (shouldCancel()) throw AutomationCancelledException()
         if (keyword.isNotBlank()) {
-            val input = driver.findElements(UiSelector(className = "EditText"), 4).firstOrNull()
-                ?: throw AutomationException("智联招聘：搜索输入框不可用")
-            if (!driver.typeElement(input, keyword)) throw AutomationException("智联招聘：搜索词输入失败")
+            if (!driver.typeSearchKeyword(keyword, shouldCancel)) {
+                throw AutomationException("智联招聘：搜索词输入失败")
+            }
             driver.sleep(300)
             if (!driver.clickAny(Sel.searchSubmit, 700)) driver.imeEnter()
             driver.sleep(1600)
@@ -192,7 +193,7 @@ class ZhaopinAdapter : PlatformAdapter {
             )
             if (driver.clickAny(loc, 1200)) {
                 driver.sleep(800)
-                if (!driver.pickOptionByText(profile.city)) warnings.add("城市=${profile.city}")
+                if (!driver.pickOptionByText(profile.city, shouldCancel)) warnings.add("城市=${profile.city}")
                 driver.sleep(500)
                 if (driver.exists(UiSelector(text = "确定"))) {
                     driver.click(UiSelector(text = "确定"))
@@ -226,7 +227,7 @@ class ZhaopinAdapter : PlatformAdapter {
                 driver.clickLeftNav(field.section)
                 driver.sleep(400)
             }
-            if (!driver.pickOptionByText(field.value)) {
+            if (!driver.pickOptionByText(field.value, shouldCancel)) {
                 warnings.add("${field.section.ifBlank { "标签" }}=${field.value}")
             }
         }
@@ -333,7 +334,7 @@ class ZhaopinAdapter : PlatformAdapter {
             driver.sleep(900)
             if (driver.waitAny(listOf(Sel.chatInputId, editTextSelector()), 3000)) {
                 hrName = driver.readTopName()
-                if (greeting.isNotBlank()) greetingSent = driver.sendChatMessage(greeting, Sel.send, preferPaste = false)
+                if (greeting.isNotBlank()) greetingSent = driver.sendChatMessage(greeting, Sel.send, preferPaste = false, shouldCancel = shouldCancel)
                 // 发送后键盘/提示可能先吃掉返回键，确认真的离开聊天页后再退出职位详情
                 var chatBacks = 0
                 while (chatBacks < 8 &&
