@@ -17,6 +17,7 @@ import com.jobmate.app.automation.editTextSelector
 import com.jobmate.app.automation.findLastEdit
 import com.jobmate.app.automation.pickHrName
 import com.jobmate.app.automation.pickOptionByText
+import com.jobmate.app.automation.typeSearchKeyword
 import com.jobmate.app.automation.clickLeftNav
 import com.jobmate.app.automation.readProfileName
 import com.jobmate.app.automation.readTopName
@@ -163,9 +164,10 @@ class BossAdapter : PlatformAdapter {
         driver.sleep(700)
         if (shouldCancel()) throw AutomationCancelledException()
         if (keyword.isNotBlank()) {
-            val edits = driver.findElements(UiSelector(className = "EditText"), 4)
-            val input = edits.firstOrNull() ?: throw AutomationException("BOSS直聘：搜索输入框不可用")
-            if (!driver.typeElement(input, keyword)) throw AutomationException("BOSS直聘：搜索词输入失败")
+            // 点击聚焦→输入→回读校验，失败在当前页重试（BUG-036）
+            if (!driver.typeSearchKeyword(keyword, shouldCancel)) {
+                throw AutomationException("BOSS直聘：搜索词输入失败")
+            }
             driver.sleep(300)
             if (!driver.clickAny(Sel.searchSubmit, 700)) {
                 driver.imeEnter()
@@ -215,7 +217,7 @@ class BossAdapter : PlatformAdapter {
                 driver.clickLeftNav(section)
                 driver.sleep(350)
             }
-            if (!driver.pickOptionByText(value)) {
+            if (!driver.pickOptionByText(value, shouldCancel)) {
                 warnings.add("${section.ifBlank { "标签" }}=$value")
             }
         }
@@ -308,6 +310,7 @@ class BossAdapter : PlatformAdapter {
         if (title == null) {
             // 上一次投递后列表滚动位置可能变化：先回顶部再往下逐屏找
             repeat(4) {
+                if (shouldCancel()) return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未打开职位")
                 if (title == null) {
                     driver.scrollBackward()
                     driver.sleep(400)
@@ -315,6 +318,7 @@ class BossAdapter : PlatformAdapter {
                 }
             }
             repeat(6) {
+                if (shouldCancel()) return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未打开职位")
                 if (title == null) {
                     driver.scrollForward()
                     driver.sleep(400)
@@ -380,7 +384,7 @@ class BossAdapter : PlatformAdapter {
         // 已点「立即沟通」即已建立沟通；暂停只阻止发送话术，投递如实记录
         val pausedBeforeSend = shouldCancel()
         if (greeting.isNotBlank() && !pausedBeforeSend) {
-            greetingSent = driver.sendChatMessage(greeting, Sel.send, 0.92f to 0.62f)
+            greetingSent = driver.sendChatMessage(greeting, Sel.send, 0.92f to 0.62f, shouldCancel = shouldCancel)
         }
         // 打招呼后必须验证已经真正回到职位列表（含底部“职位”标签）；
         // 输入法、发送提示或弹窗可能吃掉返回键，不能按固定次数返回后就当作已退出聊天页。

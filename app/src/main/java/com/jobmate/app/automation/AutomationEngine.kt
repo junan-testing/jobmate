@@ -74,6 +74,7 @@ class AutomationEngine(
                 executeTask(taskId)
             } catch (e: Exception) {
                 runCatching { store.log("ERROR", "海投异常：${e.message ?: "未知错误"}") }
+                notifier.alert("海投任务已暂停", e.message ?: "请打开应用查看日志")
             } finally {
                 if (currentTaskId == taskId) {
                     currentTaskId = 0L
@@ -267,10 +268,21 @@ class AutomationEngine(
             val handledKeys = HashSet<String>()
 
             while (!cancelRequested && done < remaining && scrollRounds < 40) {
-                var jobs = adapter.scanJobs(driver)
+                var jobs = try {
+                    adapter.scanJobs(driver)
+                } catch (e: AutomationCancelledException) {
+                    throw e
+                } catch (e: Exception) {
+                    store.log("WARN", "扫描职位列表异常，尝试恢复：${e.message}", account.id)
+                    if (recoveries < 3 && recoverAndReopen(keyword)) {
+                        recoveries++
+                        continue
+                    }
+                    throw AutomationException("扫描职位列表失败：${e.message ?: "未知错误"}")
+                }
                 if (jobs.isEmpty()) {
                     driver.sleep(450)
-                    jobs = adapter.scanJobs(driver)
+                    jobs = runCatching { adapter.scanJobs(driver) }.getOrDefault(emptyList())
                 }
                 if (jobs.isEmpty()) {
                     if (recoveries < 3 && recoverAndReopen(keyword)) {
@@ -279,7 +291,8 @@ class AutomationEngine(
                         // 恢复后不清零滚动轮次：40 轮上限按关键词累计，避免重复逐屏下拉
                         continue
                     }
-                    if (!adapter.scrollJobs(driver)) break
+                    val scrolledEmpty = runCatching { adapter.scrollJobs(driver) }.getOrDefault(false)
+                    if (!scrolledEmpty) break
                     scrollRounds++
                     _state.update { it.copy(step = "正在浏览职位列表（第 ${scrollRounds + 1} 屏）") }
                     continue
@@ -436,16 +449,20 @@ class AutomationEngine(
                                 result.message.contains("未进入聊天页") ||
                                 result.message.contains("列表中未找到职位") ||
                                 result.message.contains("未找到沟通按钮")
-                            if ((pageIssue || consecutiveFailures >= 2) && recoveries < 3 &&
+                            val action = com.jobmate.app.core.AutomationGuards.failureAction(
+                                consecutiveFailures, pageIssue, recoveries,
+                            )
+                            if (action == com.jobmate.app.core.AutomationGuards.FailureAction.RECOVER &&
                                 recoverAndReopen(keyword)
                             ) {
                                 recoveries++
                                 consecutiveFailures = 0
                                 // 恢复后不清零滚动轮次（见 BUG-031）
                                 rescanNeeded = true
-                            }
-                            if (consecutiveFailures >= 3) {
-                                throw AutomationException("连续 3 次投递失败：${result.message}")
+                            } else if (action == com.jobmate.app.core.AutomationGuards.FailureAction.TERMINATE) {
+                                throw AutomationException(
+                                    "连续 $consecutiveFailures 次投递失败且页面恢复未成功，已暂停：${result.message}",
+                                )
                             }
                         }
                     }
@@ -454,7 +471,10 @@ class AutomationEngine(
                 // 刚刚有投递或页面已恢复：重新扫描当前屏，继续顺序处理其余职位
                 if (appliedThisRound || rescanNeeded) continue
                 if (cancelRequested || done >= remaining) break
-                val scrolled = adapter.scrollJobs(driver)
+                val scrolled = runCatching { adapter.scrollJobs(driver) }.getOrElse { e ->
+                    store.log("WARN", "滚动职位列表异常：${e.message}", account.id)
+                    false
+                }
                 if (screenSkipReasons.isNotEmpty()) {
                     val summary = screenSkipReasons.entries.joinToString("、") { "${it.key} ${it.value}" }
                     store.log(
@@ -489,7 +509,7 @@ class AutomationEngine(
             if (canceledByUser) {
                 // 暂停时把招聘 App 恢复到职位列表，保证点击「继续投递」时从干净页面重新开始
                 runCatching {
-                    withTimeoutOrNull(5_000) { adapter.recoverToJobList(driver) }
+                    withTimeoutOrNull(2_500) { adapter.recoverToJobList(driver) }
                 }
             }
             currentTaskId = 0L
@@ -575,6 +595,7 @@ class AutomationEngine(
                         freshData.account(freshConv.accountId)?.nickname ?: freshData.myName,
                         freshData.customVars,
                     )
+                    if (cancelRequested) break
                     _state.update { it.copy(step = "追聊：${freshConv.hrName}") }
                     val openResult = runCatching { adapter.openConversation(driver, freshConv) }
                     val opened = openResult.getOrElse { e ->
@@ -602,6 +623,7 @@ class AutomationEngine(
                         }
                         continue
                     }
+                    if (cancelRequested) break
                     val ok = runCatching { adapter.sendText(driver, freshConv, text) }.getOrElse { e ->
                         store.log("ERROR", "追聊发送失败：${freshConv.company} · ${freshConv.hrName}：${e.message}", accId)
                         false
@@ -627,8 +649,12 @@ class AutomationEngine(
                 }
             }
         } catch (e: Exception) {
-            store.log("ERROR", "追聊中断：${e.message ?: "未知错误"}")
-            notifier.alert("追聊中断", e.message ?: "请打开应用查看日志")
+            if (cancelRequested) {
+                store.log("INFO", "追聊已暂停")
+            } else {
+                store.log("ERROR", "追聊中断：${e.message ?: "未知错误"}")
+                notifier.alert("追聊中断", e.message ?: "请打开应用查看日志")
+            }
         } finally {
             currentTaskId = 0L
             cancelRequested = false
@@ -957,6 +983,7 @@ class AutomationEngine(
 
     fun stopCurrent() {
         cancelRequested = true
+        _state.update { it.copy(step = "正在暂停…") }
     }
 }
 

@@ -89,9 +89,14 @@ suspend fun UiDriver.waitForPackage(pkg: String, timeoutMs: Long = 8000): Boolea
     }
 }
 
-suspend fun UiDriver.waitAny(selectors: List<UiSelector>, timeoutMs: Long): Boolean {
+suspend fun UiDriver.waitAny(
+    selectors: List<UiSelector>,
+    timeoutMs: Long,
+    shouldCancel: () -> Boolean = { false },
+): Boolean {
     val end = System.currentTimeMillis() + timeoutMs
     while (true) {
+        if (shouldCancel()) return false
         if (selectors.any { exists(it) }) return true
         if (System.currentTimeMillis() >= end) return false
         sleep(250)
@@ -106,8 +111,13 @@ suspend fun UiDriver.firstMatch(selectors: List<UiSelector>): UiElement? {
     return null
 }
 
-suspend fun UiDriver.waitAndClick(selectors: List<UiSelector>, timeoutMs: Long = 6000): Boolean {
-    if (!waitAny(selectors, timeoutMs)) return false
+suspend fun UiDriver.waitAndClick(
+    selectors: List<UiSelector>,
+    timeoutMs: Long = 6000,
+    shouldCancel: () -> Boolean = { false },
+): Boolean {
+    if (!waitAny(selectors, timeoutMs, shouldCancel)) return false
+    if (shouldCancel()) return false
     val el = firstMatch(selectors) ?: return false
     return clickElement(el)
 }
