@@ -68,4 +68,4 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。本机 ARM/proot 环�
 
 [MIT License](LICENSE)
 
-项目主页：https://gitee.com/lyh53/jobmate
+项目主页：https://gitee.com/junan-testing/jobmate
