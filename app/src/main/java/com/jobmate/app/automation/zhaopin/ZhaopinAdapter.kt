@@ -2,9 +2,11 @@ package com.jobmate.app.automation.zhaopin
 
 import com.jobmate.app.automation.ApplyOutcome
 import com.jobmate.app.automation.ApplyResult
+import com.jobmate.app.automation.AutomationCancelledException
 import com.jobmate.app.automation.AutomationException
 import com.jobmate.app.automation.PlatformAdapter
 import com.jobmate.app.automation.SyncProgressBus
+import com.jobmate.app.core.PlatformTimeParser
 import com.jobmate.app.core.ScannedConversation
 import com.jobmate.app.automation.UiDriver
 import com.jobmate.app.automation.UiElement
@@ -27,11 +29,13 @@ import com.jobmate.app.core.Conversation
 import com.jobmate.app.core.ConversationListParser
 import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
+import com.jobmate.app.core.JobFilter
 import com.jobmate.app.core.JobListParser
 import com.jobmate.app.core.sanitizeJobText
 import com.jobmate.app.core.sanitizeCompanyName
 import com.jobmate.app.core.sanitizeHrName
 import com.jobmate.app.core.splitFilterTags
+import com.jobmate.app.core.splitFilterValues
 import com.jobmate.app.core.Platform
 
 /**
@@ -135,16 +139,19 @@ class ZhaopinAdapter : PlatformAdapter {
         return detectAccountName(driver) == account.nickname
     }
 
-    override suspend fun openSearch(driver: UiDriver, keyword: String) {
+    override suspend fun openSearch(driver: UiDriver, keyword: String, shouldCancel: () -> Boolean) {
+        if (shouldCancel()) throw AutomationCancelledException()
         driver.launchApp(platform.packageName)
         driver.waitForPackage(platform.packageName, 8000)
         driver.sleep(1200)
         driver.waitAndClick(Sel.tabJobs, 9000)
         driver.sleep(700)
+        if (shouldCancel()) throw AutomationCancelledException()
         if (!driver.waitAndClick(Sel.searchEntry, 3500)) {
             throw AutomationException("智联招聘：未找到搜索入口，请校准选择器")
         }
         driver.sleep(700)
+        if (shouldCancel()) throw AutomationCancelledException()
         if (keyword.isNotBlank()) {
             val input = driver.findElements(UiSelector(className = "EditText"), 4).firstOrNull()
                 ?: throw AutomationException("智联招聘：搜索输入框不可用")
@@ -155,23 +162,24 @@ class ZhaopinAdapter : PlatformAdapter {
         }
     }
 
-    override suspend fun applySearchFilters(driver: UiDriver, profile: FilterProfile): List<String> {
+    override suspend fun applySearchFilters(driver: UiDriver, profile: FilterProfile, shouldCancel: () -> Boolean): List<String> {
         data class Field(val section: String, val value: String)
         val fields = ArrayList<Field>()
         fun add(section: String, value: String) {
             if (value.isNotBlank()) fields.add(Field(section, value.trim()))
         }
-        add("热门筛选", profile.hotFilter)
+        // 多选字段保存值为顿号拼接，逐个点击选项；薪资为单选，行业为文本输入
+        splitFilterValues(profile.hotFilter).forEach { add("热门筛选", it) }
         add("薪资", profile.salaryLabel.ifBlank { profile.salaryText() })
         splitFilterTags(profile.extra).forEach { add("职位福利", it) }
-        add("学历", profile.education)
-        add("发布日期", profile.publishDate)
-        add("经验", profile.experience)
+        splitFilterValues(profile.education).forEach { add("学历", it) }
+        splitFilterValues(profile.publishDate).forEach { add("发布日期", it) }
+        splitFilterValues(profile.experience).forEach { add("经验", it) }
         add("行业", profile.industry)
-        add("公司性质", profile.companyNature)
-        add("融资阶段", profile.financing)
-        add("公司规模", profile.companySize)
-        add("工作性质", profile.jobType)
+        splitFilterValues(profile.companyNature).forEach { add("公司性质", it) }
+        splitFilterValues(profile.financing).forEach { add("融资阶段", it) }
+        splitFilterValues(profile.companySize).forEach { add("公司规模", it) }
+        splitFilterValues(profile.jobType).forEach { add("工作性质", it) }
         splitFilterTags(profile.extraTags).forEach { fields.add(Field("", it)) }
         if (fields.isEmpty() && profile.city.isBlank()) return emptyList()
         val warnings = ArrayList<String>()
@@ -213,6 +221,7 @@ class ZhaopinAdapter : PlatformAdapter {
 
         // 3. 先点左侧分类跳到对应分组，再点选项（找不到时 pickOptionByText 会滚动）
         for (field in fields) {
+            if (shouldCancel()) throw AutomationCancelledException()
             if (!driver.exists(UiSelector(text = field.value)) && field.section.isNotBlank()) {
                 driver.clickLeftNav(field.section)
                 driver.sleep(400)
@@ -251,12 +260,33 @@ class ZhaopinAdapter : PlatformAdapter {
 
     override suspend fun scrollJobs(driver: UiDriver): Boolean = driver.scrollForward()
 
-    override suspend fun applyAndGreet(driver: UiDriver, job: JobCard, greeting: String): ApplyResult {
+    override suspend fun applyAndGreet(
+        driver: UiDriver,
+        job: JobCard,
+        greeting: String,
+        blockWords: List<String>,
+        shouldCancel: () -> Boolean,
+    ): ApplyResult {
+        if (shouldCancel()) return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未打开职位")
         val title = driver.findElements(UiSelector(text = job.title), 2).firstOrNull()
             ?: driver.findElements(UiSelector(textContains = job.title), 2).firstOrNull()
             ?: return ApplyResult(ApplyOutcome.FAILED, message = "列表中未找到职位：${job.title}")
+        if (shouldCancel()) return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未打开职位")
         if (!driver.clickElement(title)) return ApplyResult(ApplyOutcome.FAILED, message = "点击职位失败")
         driver.sleep(1000)
+
+        // 职位详情含岗位屏蔽词：不投递，退回列表
+        val blockedWord = JobFilter.matchedBlockWordInText(driver.allTexts().joinToString(" "), blockWords)
+        if (blockedWord != null) {
+            driver.pressBack()
+            driver.sleep(500)
+            return ApplyResult(ApplyOutcome.SKIPPED_BLOCKED, message = "职位详情含屏蔽词", matchedWord = blockedWord)
+        }
+        if (shouldCancel()) {
+            driver.pressBack()
+            driver.sleep(500)
+            return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未投递")
+        }
 
         // 职位详情页：已经是已投递 / 继续沟通 → 视为已处理
         if (driver.exists(UiSelector(text = "继续沟通")) && !driver.exists(UiSelector(text = "立即投递"))) {
@@ -270,6 +300,11 @@ class ZhaopinAdapter : PlatformAdapter {
             return ApplyResult(ApplyOutcome.FAILED, message = "未找到投递按钮")
         }
 
+        if (shouldCancel()) {
+            driver.pressBack()
+            driver.sleep(500)
+            return ApplyResult(ApplyOutcome.CANCELLED, message = "已暂停，未投递")
+        }
         if (!driver.clickAny(Sel.applyNow, 800)) {
             driver.pressBack()
             driver.sleep(500)
@@ -290,10 +325,11 @@ class ZhaopinAdapter : PlatformAdapter {
             return ApplyResult(ApplyOutcome.FAILED, message = "未确认投递结果")
         }
 
-        // 尝试在线沟通发送打招呼
+        // 尝试在线沟通发送打招呼（已投递成功；暂停只阻止发送话术）
+        val pausedBeforeSend = shouldCancel()
         var greetingSent = false
         var hrName = pickHrName(job.tags).ifBlank { driver.readTopName() }
-        if (driver.clickAny(Sel.chatEntry, 900)) {
+        if (!pausedBeforeSend && driver.clickAny(Sel.chatEntry, 900)) {
             driver.sleep(900)
             if (driver.waitAny(listOf(Sel.chatInputId, editTextSelector()), 3000)) {
                 hrName = driver.readTopName()
@@ -316,7 +352,11 @@ class ZhaopinAdapter : PlatformAdapter {
             outcome = ApplyOutcome.APPLIED,
             hrName = hrName,
             greetingSent = greetingSent,
-            message = if (greetingSent) "" else "已投递（未找到在线沟通入口，未发送打招呼）",
+            message = when {
+                greetingSent -> ""
+                pausedBeforeSend -> "已投递，已暂停，未发送打招呼"
+                else -> "已投递（未找到在线沟通入口，未发送打招呼）"
+            },
         )
     }
 
@@ -495,6 +535,9 @@ class ZhaopinAdapter : PlatformAdapter {
                         unread = unread,
                         previewIsOurs = ours,
                         salary = sanitizeJobText(salary),
+                        timeText = candidateTexts.firstOrNull {
+                            PlatformTimeParser.parse(it, System.currentTimeMillis()) != null
+                        }.orEmpty(),
                     )
                 }
                 val normalized = normalize(result)
@@ -548,7 +591,14 @@ class ZhaopinAdapter : PlatformAdapter {
             var added = 0
             for (c in page) {
                 val key = c.hrName + "|" + c.company
-                if (all.putIfAbsent(key, c) == null) added++
+                val prev = all[key]
+                if (prev == null) {
+                    all[key] = c
+                    added++
+                } else {
+                    // 先扫到的无时间、后扫到有时间时补上，不保留空值
+                    all[key] = ConversationListParser.mergeScanned(prev, c)
+                }
             }
             pages++
             val signature = driver.allElements().filter { it.text.isNotBlank() }

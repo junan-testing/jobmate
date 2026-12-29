@@ -13,10 +13,44 @@ class TemplateRendererTest {
     @Test
     fun replacesKnownVariables() {
         val text = TemplateRenderer.render(
-            "您好，我对{公司}的{岗位}很感兴趣，我是{姓名}。",
-            jobTitle = "Android 开发", company = "某某科技", name = "刘先生",
+            "您好，我对{岗位}很感兴趣，我是{姓名}。",
+            jobTitle = "Android 开发", name = "刘先生",
         )
-        assertEquals("您好，我对某某科技的Android 开发很感兴趣，我是刘先生。", text)
+        assertEquals("您好，我对Android 开发很感兴趣，我是刘先生。", text)
+    }
+
+    @Test
+    fun companyVariableNoLongerReplaced() {
+        // 内置 {公司} 已删除：无自定义变量时原样保留
+        assertEquals("您好，{公司}的测试", TemplateRenderer.render("您好，{公司}的{岗位}", jobTitle = "测试"))
+        // 用户自建同名自定义变量不受影响，按自定义变量替换
+        assertEquals(
+            "您好，某某科技的测试",
+            TemplateRenderer.render("您好，{公司}的{岗位}", jobTitle = "测试", extraVars = mapOf("公司" to "某某科技")),
+        )
+    }
+
+    @Test
+    fun stripCompanyVariableKeepsSentencesFluent() {
+        assertEquals(
+            "您好，看到您在招{岗位}，我的经历比较匹配，很期待有机会和您沟通，谢谢！",
+            TemplateRenderer.stripCompanyVariable("您好，看到{公司}在招{岗位}，我的经历比较匹配，很期待有机会和您沟通，谢谢！"),
+        )
+        assertEquals(
+            "您好，我想应聘{岗位}职位，我的简历与岗位要求较为匹配，期待您的回复。",
+            TemplateRenderer.stripCompanyVariable("您好，我想应聘{公司}的{岗位}职位，我的简历与岗位要求较为匹配，期待您的回复。"),
+        )
+        assertEquals(
+            "您好，看到{岗位}职位，我的经历比较匹配，方便聊聊吗？",
+            TemplateRenderer.stripCompanyVariable("您好，看到{公司}的{岗位}职位，我的经历比较匹配，方便聊聊吗？"),
+        )
+        assertEquals(
+            "您好，打扰一下，想确认{岗位}是否还在招聘，期待您的回复。",
+            TemplateRenderer.stripCompanyVariable("您好，打扰一下，想确认{公司}的{岗位}是否还在招聘，期待您的回复。"),
+        )
+        assertEquals("您好，我对{岗位}很感兴趣", TemplateRenderer.stripCompanyVariable("您好，我对{公司}的{岗位}很感兴趣"))
+        assertEquals("您好，。", TemplateRenderer.stripCompanyVariable("您好，{公司}。"))
+        assertEquals("没有变量的文本", TemplateRenderer.stripCompanyVariable("没有变量的文本"))
     }
 
     @Test
@@ -26,23 +60,24 @@ class TemplateRendererTest {
 
     @Test
     fun missingValuesBecomeEmpty() {
-        assertEquals("您好，。", TemplateRenderer.render("您好，{公司}{岗位}。"))
+        assertEquals("您好，。", TemplateRenderer.render("您好，{岗位}。"))
     }
 
     @Test
     fun rendersForJobAndConversation() {
         val job = JobCard(title = "后端开发", company = "A公司", salary = "20-30K")
-        assertEquals("投递A公司的后端开发", TemplateRenderer.renderForJob("投递{公司}的{岗位}", job))
+        assertEquals("投递后端开发", TemplateRenderer.renderForJob("投递{岗位}", job))
         val conv = Conversation(accountId = 1, platform = Platform.BOSS, hrName = "张女士", company = "B公司", jobTitle = "前端开发")
-        assertEquals("B公司的前端开发", TemplateRenderer.renderForConversation("{公司}的{岗位}", conv))
+        assertEquals("前端开发", TemplateRenderer.renderForConversation("{岗位}", conv))
     }
 }
 
 class JobFilterTest {
 
     private val task = Task(
-        accountId = 1, name = "t", excludeKeywords = "销售\n外包，实习", excludeCompanies = "某某人力|黑名单公司",
+        accountId = 1, name = "t", excludeCompanies = "某某人力|黑名单公司",
     )
+    private val blockWords = listOf("销售", "外包", "实习")
 
     @Test
     fun splitsTermsDeduplicated() {
@@ -51,9 +86,9 @@ class JobFilterTest {
 
     @Test
     fun excludesByKeywordInTitleOrCompanyOrTags() {
-        assertTrue(JobFilter.isExcluded(JobCard(title = "销售代表", company = "A"), task))
-        assertTrue(JobFilter.isExcluded(JobCard(title = "开发", company = "A", tags = listOf("外包")), task))
-        assertFalse(JobFilter.isExcluded(JobCard(title = "Android 开发", company = "正规科技", tags = listOf("双休")), task))
+        assertTrue(JobFilter.isExcluded(JobCard(title = "销售代表", company = "A"), task, blockWords))
+        assertTrue(JobFilter.isExcluded(JobCard(title = "开发", company = "A", tags = listOf("外包")), task, blockWords))
+        assertFalse(JobFilter.isExcluded(JobCard(title = "Android 开发", company = "正规科技", tags = listOf("双休")), task, blockWords))
     }
 
     @Test
@@ -90,16 +125,36 @@ class LoopMathTest {
     }
 
     @Test
-    fun clampTaskCounts() {
-        assertEquals(20, LoopMath.clampTaskCounts(maxTotal = 30, dailyCap = 30, executed = 5, appliedToday = 10))
-        assertEquals(0, LoopMath.clampTaskCounts(maxTotal = 10, dailyCap = 30, executed = 10, appliedToday = 10))
-        assertEquals(4, LoopMath.clampTaskCounts(maxTotal = 10, dailyCap = 5, executed = 0, appliedToday = 1))
+    fun remainingDeliveries() {
+        assertEquals(25, LoopMath.remainingDeliveries(deliveryCap = 30, executed = 5))
+        assertEquals(0, LoopMath.remainingDeliveries(deliveryCap = 10, executed = 10))
+        assertEquals(0, LoopMath.remainingDeliveries(deliveryCap = 10, executed = 12))
+        // 重置进度后已执行清零，额度完整恢复，不受今日投递记录影响
+        assertEquals(30, LoopMath.remainingDeliveries(deliveryCap = 30, executed = 0))
+    }
+
+    @Test
+    fun mergeLegacyDeliveryCap() {
+        assertEquals(30, LoopMath.mergeLegacyDeliveryCap(maxTotal = 100, dailyCap = 30))
+        assertEquals(20, LoopMath.mergeLegacyDeliveryCap(maxTotal = 20, dailyCap = 30))
+        assertEquals(30, LoopMath.mergeLegacyDeliveryCap(maxTotal = 30, dailyCap = 30))
+        assertEquals(30, LoopMath.mergeLegacyDeliveryCap(maxTotal = 0, dailyCap = 30))
+        assertEquals(30, LoopMath.mergeLegacyDeliveryCap(maxTotal = 0, dailyCap = 0))
     }
 
     @Test
     fun parseLines() {
         assertEquals(listOf("Android", "Java"), LoopMath.parseLines("Android\n\nJava, Android"))
         assertTrue(LoopMath.parseLines("   ").isEmpty())
+    }
+
+    @Test
+    fun singleSearchKeyword() {
+        // 引擎单关键词取值：旧任务填了多个只取第一个，空则为空（浏览推荐职位）
+        assertEquals("软件测试工程师", LoopMath.parseLines("软件测试工程师，实施工程师").firstOrNull() ?: "")
+        assertEquals("软件测试工程师", LoopMath.parseLines(" 软件测试工程师 \n 实施工程师 ").firstOrNull() ?: "")
+        assertEquals("", LoopMath.parseLines("").firstOrNull() ?: "")
+        assertEquals("", LoopMath.parseLines("   ").firstOrNull() ?: "")
     }
 }
 
@@ -192,6 +247,50 @@ class JobListParserTest {
         assertEquals(2, jobs.size)
         assertEquals("某某科技有限公司", jobs[0].company)
         assertEquals("产品经理", jobs[1].title)
+    }
+
+    @Test
+    fun parseRowsTagsOnlyFromTagRow() {
+        // 按 BOSS 列表截图卡片结构模拟行内文本（职位名/薪资为占位，公司行/标签行/HR 行/地点行取截图原文）
+        val rows = listOf(
+            listOf(
+                "软件测试工程师", "10-15K", "飞天舟", "B轮", "100-499人",
+                "3-5年", "大专", "陈锐 · 招聘专员", "2分钟前回复", "地铁5号线直达 南山区 科技园",
+            ),
+            listOf(
+                "测试工程师", "8-12K", "某某科技", "不需要融资", "20-99人",
+                "1-3年", "大专", "双休", "五险一金", "李娜 · 人事专员", "今日回复", "南山区 科技园",
+            ),
+            listOf(
+                "高级测试工程师", "15-25K", "某某信息", "C轮", "500-999人",
+                "3-5年", "本科", "Golang", "C++", "功能测试", "王强 · 招聘经理", "刚刚回复",
+            ),
+            // 没有标签行的职位：tags 为空，不拿 HR/地点凑数
+            listOf(
+                "测试开发工程师", "20-30K", "某某网络", "已上市", "1000-9999人",
+                "陈锐 · 招聘专员", "2分钟前回复", "地铁5号线直达 南山区 科技园",
+            ),
+        )
+        val jobs = JobListParser.parseRows(rows)
+        assertEquals(4, jobs.size)
+        assertEquals(listOf("3-5年", "大专"), jobs[0].tags)
+        assertEquals(listOf("1-3年", "大专", "双休", "五险一金"), jobs[1].tags)
+        // 5 个标签全取到（含第 5 个「功能测试」）
+        assertEquals(listOf("3-5年", "本科", "Golang", "C++", "功能测试"), jobs[2].tags)
+        assertEquals(emptyList<String>(), jobs[3].tags)
+    }
+
+    @Test
+    fun parseFlatTagsStopAtHrAndNextCard() {
+        val texts = listOf(
+            "软件测试工程师", "10-15K", "飞天舟", "B轮", "100-499人",
+            "3-5年", "本科", "功能测试", "陈锐 · 招聘专员", "2分钟前回复",
+            "测试工程师", "8-12K", "某某科技", "1-3年", "大专",
+        )
+        val jobs = JobListParser.parse(texts)
+        assertEquals(2, jobs.size)
+        assertEquals(listOf("3-5年", "本科", "功能测试"), jobs[0].tags)
+        assertEquals(listOf("1-3年", "大专"), jobs[1].tags)
     }
 
     @Test

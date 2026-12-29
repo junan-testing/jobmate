@@ -109,7 +109,7 @@ fun TemplatesScreen(data: LoadedData, onBack: () -> Unit) {
                 }
             }
             Text(
-                "可用变量：{岗位} {公司} {姓名}。点击模板可编辑；打招呼模板用于海投，追聊模板用于定时追聊，快捷回复显示在聊天输入框上方。",
+                "可用变量：{岗位} {姓名}。点击模板可编辑；打招呼模板用于海投，追聊模板用于定时追聊，快捷回复显示在聊天输入框上方。",
                 fontSize = 12.sp,
                 color = colors.secondary,
                 lineHeight = 18.sp,
@@ -162,7 +162,7 @@ fun TemplatesScreen(data: LoadedData, onBack: () -> Unit) {
                 label = "内容",
                 singleLine = false,
                 minLines = 4,
-                hint = "变量：{岗位} {公司} {姓名}",
+                hint = "变量：{岗位} {姓名}",
                 required = true,
             )
         }

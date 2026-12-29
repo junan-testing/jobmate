@@ -55,6 +55,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -457,6 +458,60 @@ fun IosField(
         ) { innerTextField ->
             Box {
                 if (value.isEmpty()) {
+                    Text(placeholder, fontSize = 16.sp, color = colors.placeholder)
+                }
+                innerTextField()
+            }
+        }
+        if (hint != null) {
+            Text(hint, fontSize = 11.sp, color = colors.secondary, modifier = Modifier.padding(start = 4.dp, top = 5.dp))
+        }
+    }
+}
+
+/** 带光标位置的输入框（插入变量到光标处时用），样式与 IosField 一致。 */
+@Composable
+fun IosField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else 6,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    hint: String? = null,
+    required: Boolean = false,
+) {
+    val colors = Ios.colors
+    Column(modifier) {
+        if (label != null) {
+            Row(
+                modifier = Modifier.padding(start = 4.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, fontSize = 12.sp, color = colors.secondary)
+                if (required) {
+                    Text(" *", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.red)
+                }
+            }
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = TextStyle(fontSize = 16.sp, color = colors.text, lineHeight = 22.sp),
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else minLines,
+            maxLines = maxLines,
+            cursorBrush = SolidColor(colors.blue),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.inputBackground)
+                .border(1.dp, colors.separator, RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) { innerTextField ->
+            Box {
+                if (value.text.isEmpty()) {
                     Text(placeholder, fontSize = 16.sp, color = colors.placeholder)
                 }
                 innerTextField()

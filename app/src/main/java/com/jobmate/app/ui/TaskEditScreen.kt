@@ -62,10 +62,8 @@ fun TaskEditScreen(
         mutableStateOf(existing?.accountId ?: accounts.firstOrNull { it.enabled }?.id ?: 0L)
     }
     var keywords by rememberSaveable(taskId) { mutableStateOf(existing?.keywords ?: "") }
-    var excludeKeywords by rememberSaveable(taskId) { mutableStateOf(existing?.excludeKeywords ?: "") }
     var excludeCompanies by rememberSaveable(taskId) { mutableStateOf(existing?.excludeCompanies ?: "") }
-    var maxTotal by rememberSaveable(taskId) { mutableStateOf((existing?.maxTotal ?: 30).toString()) }
-    var dailyCap by rememberSaveable(taskId) { mutableStateOf((existing?.dailyCap ?: 30).toString()) }
+    var deliveryCap by rememberSaveable(taskId) { mutableStateOf((existing?.deliveryCap ?: 30).toString()) }
     var minSeconds by rememberSaveable(taskId) { mutableStateOf(((existing?.intervalMinMs ?: 8000) / 1000).toString()) }
     var maxSeconds by rememberSaveable(taskId) { mutableStateOf(((existing?.intervalMaxMs ?: 20000) / 1000).toString()) }
     var greeting by rememberSaveable(taskId) {
@@ -85,13 +83,11 @@ fun TaskEditScreen(
             account == null -> { error = "请先添加投递账号"; return }
             !account.enabled -> { error = "该账号已停用，请先启用或换一个账号"; return }
         }
-        val total = maxTotal.trim().toIntOrNull()
-        val cap = dailyCap.trim().toIntOrNull()
+        val cap = deliveryCap.trim().toIntOrNull()
         val minS = minSeconds.trim().toLongOrNull()
         val maxS = maxSeconds.trim().toLongOrNull()
         when {
-            total == null || total < 1 -> { error = "目标任务数需为大于 0 的整数"; return }
-            cap == null || cap < 1 -> { error = "每日上限需为大于 0 的整数"; return }
+            cap == null || cap < 1 -> { error = "任务投递上限需为大于 0 的整数"; return }
             minS == null || minS < 1 -> { error = "最小间隔需为不小于 1 的整数（秒）"; return }
         }
         val maxSec = maxS ?: minS
@@ -106,10 +102,11 @@ fun TaskEditScreen(
                     accountId = account.id,
                     name = name.trim().ifEmpty { "海投任务" },
                     keywords = keywords,
-                    excludeKeywords = excludeKeywords,
+                    // 岗位屏蔽词已改全局共用管理；旧列保留原值不动
+                    excludeKeywords = existing?.excludeKeywords ?: "",
                     excludeCompanies = excludeCompanies,
-                    maxTotal = total,
-                    dailyCap = cap,
+                    tagBlacklist = existing?.tagBlacklist ?: "",
+                    deliveryCap = cap,
                     intervalMinMs = minS * 1000,
                     intervalMaxMs = maxSec * 1000,
                     greeting = greeting.trim(),
@@ -159,20 +156,11 @@ fun TaskEditScreen(
                     IosField(
                         value = keywords,
                         onValueChange = { keywords = it },
-                        placeholder = "每行一个关键词，例如：Android 开发",
-                        label = "搜索关键词",
+                        placeholder = "例如：软件测试工程师",
+                        label = "职位搜索关键词",
                         singleLine = false,
                         minLines = 3,
-                        hint = "留空则浏览首页推荐职位；多个关键词会依次搜索",
-                    )
-                    IosField(
-                        value = excludeKeywords,
-                        onValueChange = { excludeKeywords = it },
-                        placeholder = "例如：销售、外包、实习",
-                        label = "排除关键词",
-                        singleLine = false,
-                        minLines = 2,
-                        hint = "用逗号或换行分隔，命中职位名/标签/公司名即跳过",
+                        hint = "去平台搜索职位用的关键词，只填一个；不填则浏览平台推荐职位",
                     )
                     IosField(
                         value = excludeCompanies,
@@ -190,18 +178,10 @@ fun TaskEditScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         IosField(
-                            value = maxTotal,
-                            onValueChange = { maxTotal = it.filter { ch -> ch.isDigit() } },
+                            value = deliveryCap,
+                            onValueChange = { deliveryCap = it.filter { ch -> ch.isDigit() } },
                             placeholder = "30",
-                            label = "目标任务数",
-                            modifier = Modifier.weight(1f),
-                            keyboardType = KeyboardType.Number,
-                        )
-                        IosField(
-                            value = dailyCap,
-                            onValueChange = { dailyCap = it.filter { ch -> ch.isDigit() } },
-                            placeholder = "30",
-                            label = "每日上限",
+                            label = "任务投递上限",
                             modifier = Modifier.weight(1f),
                             keyboardType = KeyboardType.Number,
                         )
@@ -225,7 +205,7 @@ fun TaskEditScreen(
                         )
                     }
                     Text(
-                        "平台对高频投递有限制，建议间隔 8 秒以上、每日不超过 40 条，并遵守平台提示的额度。",
+                        "任务投递上限是本任务实际投递的简历份数，达到后自动停止。平台对高频投递有限制，建议间隔 8 秒以上，并遵守平台提示的额度。",
                         fontSize = 12.sp,
                         color = colors.secondary,
                         lineHeight = 18.sp,
@@ -250,7 +230,7 @@ fun TaskEditScreen(
                         placeholder = "输入打招呼话术",
                         singleLine = false,
                         minLines = 4,
-                        hint = "可用变量：{岗位} {公司} {姓名}",
+                        hint = "可用变量：{岗位} {姓名}",
                     )
                 }
             }

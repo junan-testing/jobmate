@@ -18,6 +18,7 @@ import com.jobmate.app.core.FollowUpPolicy
 import com.jobmate.app.core.FollowUpRule
 import com.jobmate.app.core.FilterProfile
 import com.jobmate.app.core.JobCard
+import com.jobmate.app.core.JobFilter
 import com.jobmate.app.core.KnownCompany
 import com.jobmate.app.core.LoadedData
 import com.jobmate.app.core.LogEntry
@@ -33,11 +34,14 @@ import com.jobmate.app.core.looksLikeZhaopinMetaInfo
 import com.jobmate.app.core.isDraftPreview
 import com.jobmate.app.core.ReplyState
 import com.jobmate.app.core.ScannedConversation
+import com.jobmate.app.core.SyncMergePolicy
 import com.jobmate.app.core.SelectorType
 import com.jobmate.app.core.Task
 import com.jobmate.app.core.TaskStatus
 import com.jobmate.app.core.Template
+import com.jobmate.app.core.TemplateRenderer
 import com.jobmate.app.core.TemplateScene
+import com.jobmate.app.core.VariableOrder
 import com.jobmate.app.core.ThemeColorSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +72,9 @@ class DataStore(context: Context) {
     // ---------------------------------------------------------------------
 
     suspend fun reload() = withContext(Dispatchers.IO) {
+        migrateGlobalBlockLists()
+        migrateStripCompanyVariable()
+        migrateRenameFollowUpTemplate()
         val db = helper.readableDatabase
         val now = System.currentTimeMillis()
         val accounts = db.rawQuery("SELECT * FROM accounts ORDER BY platform, id", null).use { c ->
@@ -116,8 +123,16 @@ class DataStore(context: Context) {
                 if (key.isNotEmpty()) customVars[key] = c.getString(1).orEmpty()
             }
         }
+        val builtinVarOrder = getSetting(db, KEY_BUILTIN_VAR_ORDER, "")
+            .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val customVarOrder = getSetting(db, KEY_CUSTOM_VAR_ORDER, "")
+            .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val orderedCustomVars = VariableOrder.applyOrder(customVars.entries.toList(), customVarOrder) { it.key }
+            .associate { it.key to it.value }
         val companyBlacklist = getSetting(db, KEY_COMPANY_BLACKLIST, "")
             .split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val jobBlockWords = readGlobalTerms(db, KEY_JOB_BLOCK_WORDS)
+        val tagBlacklist = readGlobalTerms(db, KEY_TAG_BLACKLIST)
         val knownCompanies = db.rawQuery(
             "SELECT account_id, platform, company, source, created_at FROM known_companies ORDER BY created_at DESC",
             null,
@@ -173,8 +188,11 @@ class DataStore(context: Context) {
             myName = myName,
             onboardingDone = onboardingDone,
             initSyncDone = initSyncDone,
-            customVars = customVars,
+            customVars = orderedCustomVars,
+            builtinVarOrder = builtinVarOrder,
             companyBlacklist = companyBlacklist,
+            jobBlockWords = jobBlockWords,
+            tagBlacklist = tagBlacklist,
             knownCompanies = knownCompanies,
             automationComponents = automationComponents,
             themeConfig = themeConfig,
@@ -197,9 +215,9 @@ class DataStore(context: Context) {
         try {
             if (count == 0) {
                 insertTemplate(db, "默认打招呼", TemplateScene.GREETING, "您好，我对贵公司的{岗位}岗位很感兴趣，我有相关的工作经验，期待和您进一步沟通，谢谢！")
-                insertTemplate(db, "简短打招呼", TemplateScene.GREETING, "您好，看到{公司}的{岗位}职位，我的经历比较匹配，方便聊聊吗？")
+                insertTemplate(db, "简短打招呼", TemplateScene.GREETING, "您好，看到{岗位}职位，我的经历比较匹配，方便聊聊吗？")
                 insertTemplate(db, "默认追聊", TemplateScene.FOLLOW_UP, DEFAULT_FOLLOW_UP_TEMPLATE)
-                insertTemplate(db, "二次追聊", TemplateScene.FOLLOW_UP, "您好，打扰一下，想确认{公司}的{岗位}是否还在招聘，期待您的回复。")
+                insertTemplate(db, "自定义", TemplateScene.FOLLOW_UP, "您好，打扰一下，想确认{岗位}是否还在招聘，期待您的回复。")
                 insertTemplate(db, "感谢", TemplateScene.QUICK, "好的，谢谢您！")
                 insertTemplate(db, "换联系方式", TemplateScene.QUICK, "方便的话可以电话沟通，我的手机号是：")
                 insertTemplate(db, "已发简历", TemplateScene.QUICK, "简历已发送，请您查收，谢谢。")
@@ -263,7 +281,7 @@ class DataStore(context: Context) {
             }
             db.insertWithOnConflict(
                 "followup_rules", null,
-                ContentValues().apply { put("account_id", newId); put("template", DEFAULT_FOLLOW_UP_TEMPLATE) },
+                ContentValues().apply { put("account_id", newId); put("template", "") },
                 SQLiteDatabase.CONFLICT_IGNORE,
             )
             logSync(db, "INFO", "添加账号：${platform.label} · ${nickname.trim()}", newId)
@@ -414,7 +432,7 @@ class DataStore(context: Context) {
                     return@withContext false
                 }
                 db.execSQL(
-                    "UPDATE conversations SET last_message=?, last_message_at=?, last_inbound_at=?, unread=unread+1, reply_state=? WHERE id=?",
+                    "UPDATE conversations SET last_message=?, last_message_at=?, last_inbound_at=?, unread=unread+1, reply_state=?, platform_time_text='' WHERE id=?",
                     arrayOf<Any>(body, ts, ts, ReplyState.REPLIED.name, convId),
                 )
                 insertMessageIfNew(db, convId, Direction.IN, body, ts, "NOTIFICATION")
@@ -446,6 +464,10 @@ class DataStore(context: Context) {
         unread: Boolean,
         previewIsOurs: Boolean,
         salary: String = "",
+        /** ts 是否来自平台列表显示的时间（true 时可校正已有会话的日期；false 为同步时刻，不覆盖已有日期）。 */
+        tsIsPlatformTime: Boolean = false,
+        /** 平台列表显示的日期原文，同步时原样保存、列表原样显示；空表示本次没读到。 */
+        platformTimeText: String = "",
     ): Boolean {
         val changed = withContext(Dispatchers.IO) {
             val db = helper.writableDatabase
@@ -539,6 +561,7 @@ class DataStore(context: Context) {
                             put("reply_state", if (previewIsOurs || body.isEmpty()) ReplyState.WAITING_REPLY.name else ReplyState.REPLIED.name)
                             put("last_inbound_at", if (!previewIsOurs && body.isNotEmpty()) ts else 0)
                             put("last_outbound_at", if (previewIsOurs) ts else 0)
+                            put("platform_time_text", platformTimeText.trim())
                             put("labels", "列表同步")
                         },
                     )
@@ -550,28 +573,68 @@ class DataStore(context: Context) {
                 }
 
                 val row = db.rawQuery(
-                    "SELECT last_message, unread FROM conversations WHERE id=?", arrayOf(convId.toString()),
-                ).use { c -> if (c.moveToFirst()) c.getString(0) to c.getInt(1) else "" to 0 }
+                    "SELECT last_message, unread, last_message_at, platform_time_text FROM conversations WHERE id=?", arrayOf(convId.toString()),
+                ).use { c ->
+                    if (c.moveToFirst()) {
+                        arrayOf<Any?>(c.getString(0), c.getInt(1), c.getLong(2), c.getString(3).orEmpty())
+                    } else {
+                        arrayOf<Any?>("", 0, 0L, "")
+                    }
+                }
                 val newUnread = if (unread) 1 else 0
-                val sameMessage = row.first == body
-                if (sameMessage && row.second == newUnread) {
+                val sameMessage = row[0] == body
+                // 同一条消息但平台日期与本地记录不一致时，以平台日期校正（旧版存的是同步时刻）
+                val dateFix = sameMessage && tsIsPlatformTime && ts > 0 && ts != row[2]
+                // 平台日期原文变化时原样更新（显示什么拿什么）；本次没读到原文则保留已有原文
+                val cleanTimeText = platformTimeText.trim()
+                val textFix = sameMessage && cleanTimeText.isNotEmpty() && cleanTimeText != row[3]
+                if (sameMessage && row[1] == newUnread && !dateFix && !textFix) {
                     db.setTransactionSuccessful()
                     return@withContext companyFixed
                 }
                 if (sameMessage) {
-                    db.update("conversations", ContentValues().apply { put("unread", newUnread) }, "id=?", arrayOf(convId.toString()))
+                    val values = ContentValues().apply { put("unread", newUnread) }
+                    if (dateFix) {
+                        values.put("last_message_at", ts)
+                        values.put(if (previewIsOurs) "last_outbound_at" else "last_inbound_at", ts)
+                    }
+                    if (textFix) values.put("platform_time_text", cleanTimeText)
+                    db.update("conversations", values, "id=?", arrayOf(convId.toString()))
                 } else {
+                    // 预览变化但本次没读到平台时间时，保留已有日期/原文，不用同步时刻覆盖（BUG-032）；
+                    // 读到平台时间（或已有日期为空）时按原行为更新。
+                    val decision = SyncMergePolicy.decide(
+                        existingTs = row[2] as Long,
+                        existingTimeText = row[3] as String,
+                        incomingTs = ts,
+                        incomingTimeText = cleanTimeText,
+                        tsIsPlatformTime = tsIsPlatformTime,
+                    )
                     if (previewIsOurs) {
-                        db.execSQL(
-                            "UPDATE conversations SET last_message=?, last_message_at=?, last_outbound_at=?, unread=?, reply_state=? WHERE id=?",
-                            arrayOf<Any>(body, ts, ts, newUnread, ReplyState.WAITING_REPLY.name, convId),
-                        )
+                        if (decision.useIncomingTs) {
+                            db.execSQL(
+                                "UPDATE conversations SET last_message=?, last_message_at=?, last_outbound_at=?, unread=?, reply_state=?, platform_time_text=? WHERE id=?",
+                                arrayOf<Any>(body, decision.lastMessageAt, decision.lastMessageAt, newUnread, ReplyState.WAITING_REPLY.name, decision.platformTimeText, convId),
+                            )
+                        } else {
+                            db.execSQL(
+                                "UPDATE conversations SET last_message=?, unread=?, reply_state=?, platform_time_text=? WHERE id=?",
+                                arrayOf<Any>(body, newUnread, ReplyState.WAITING_REPLY.name, decision.platformTimeText, convId),
+                            )
+                        }
                         insertMessageIfNew(db, convId, Direction.OUT, body, ts, "SYNC")
                     } else {
-                        db.execSQL(
-                            "UPDATE conversations SET last_message=?, last_message_at=?, last_inbound_at=?, unread=?, reply_state=? WHERE id=?",
-                            arrayOf<Any>(body, ts, ts, newUnread, ReplyState.REPLIED.name, convId),
-                        )
+                        if (decision.useIncomingTs) {
+                            db.execSQL(
+                                "UPDATE conversations SET last_message=?, last_message_at=?, last_inbound_at=?, unread=?, reply_state=?, platform_time_text=? WHERE id=?",
+                                arrayOf<Any>(body, decision.lastMessageAt, decision.lastMessageAt, newUnread, ReplyState.REPLIED.name, decision.platformTimeText, convId),
+                            )
+                        } else {
+                            db.execSQL(
+                                "UPDATE conversations SET last_message=?, unread=?, reply_state=?, platform_time_text=? WHERE id=?",
+                                arrayOf<Any>(body, newUnread, ReplyState.REPLIED.name, decision.platformTimeText, convId),
+                            )
+                        }
                         insertMessageIfNew(db, convId, Direction.IN, body, ts, "SYNC")
                         db.execSQL(
                             "UPDATE applications SET status=? WHERE conversation_id=? AND status=?",
@@ -888,7 +951,7 @@ class DataStore(context: Context) {
             db.beginTransaction()
             try {
                 db.execSQL(
-                    "UPDATE conversations SET last_message=?, last_message_at=?, last_outbound_at=?, unread=0, reply_state=?, followup_excluded=0 WHERE id=?",
+                    "UPDATE conversations SET last_message=?, last_message_at=?, last_outbound_at=?, unread=0, reply_state=?, followup_excluded=0, platform_time_text='' WHERE id=?",
                     arrayOf<Any>(content, ts, ts, ReplyState.WAITING_REPLY.name, convId),
                 )
                 insertMessageIfNew(db, convId, Direction.OUT, content, ts, source)
@@ -910,7 +973,7 @@ class DataStore(context: Context) {
                     """
                     UPDATE conversations
                     SET follow_count = follow_count + 1, last_follow_at = ?, followed_on = ?,
-                        last_outbound_at = ?, last_message = ?, last_message_at = ?, unread = 0,
+                        last_outbound_at = ?, last_message = ?, last_message_at = ?, unread = 0, platform_time_text = '', 
                         reply_state = CASE WHEN reply_state = 'STOPPED' THEN reply_state ELSE 'WAITING_REPLY' END,
                         followup_excluded = 0
                     WHERE id = ?
@@ -1026,7 +1089,7 @@ class DataStore(context: Context) {
                     db.execSQL(
                         """
                         UPDATE conversations
-                        SET last_message=?, last_message_at=?, last_outbound_at=?, unread=0, reply_state=?,
+                        SET last_message=?, last_message_at=?, last_outbound_at=?, unread=0, reply_state=?, platform_time_text='', 
                             applied_at = CASE WHEN applied_at = 0 THEN ? ELSE applied_at END,
                             company = CASE WHEN ? = '' THEN company ELSE ? END,
                             job_title = CASE WHEN ? = '' THEN job_title ELSE ? END,
@@ -1108,13 +1171,6 @@ class DataStore(context: Context) {
         rows.any { companyEquals(it, company) }
     }
 
-    suspend fun countAppliedToday(accountId: Long): Int = withContext(Dispatchers.IO) {
-        helper.readableDatabase.rawQuery(
-            "SELECT COUNT(*) FROM applications WHERE account_id=? AND applied_at>=?",
-            arrayOf(accountId.toString(), LoopMath.todayStart(System.currentTimeMillis()).toString()),
-        ).use { it.moveToFirst(); it.getInt(0) }
-    }
-
     // ---------------------------------------------------------------------
     // 任务
     // ---------------------------------------------------------------------
@@ -1128,8 +1184,11 @@ class DataStore(context: Context) {
                 put("keywords", task.keywords)
                 put("exclude_keywords", task.excludeKeywords)
                 put("exclude_companies", task.excludeCompanies)
-                put("max_total", task.maxTotal.coerceAtLeast(1))
-                put("daily_cap", task.dailyCap.coerceAtLeast(1))
+                put("tag_blacklist", task.tagBlacklist)
+                // 任务投递上限同时写入旧两列：读时取较小值合并，写入相同值保证合并结果稳定，
+                // 且旧版本回退读取时数值不漂移；daily_cap 列暂保留，不做删列迁移。
+                put("max_total", task.deliveryCap.coerceAtLeast(1))
+                put("daily_cap", task.deliveryCap.coerceAtLeast(1))
                 put("interval_min_ms", task.intervalMinMs.coerceAtLeast(1000))
                 put("interval_max_ms", task.intervalMaxMs.coerceAtLeast(task.intervalMinMs.coerceAtLeast(1000)))
                 put("greeting", task.greeting)
@@ -1590,6 +1649,22 @@ class DataStore(context: Context) {
         reload()
     }
 
+    /** 保存内置变量显示顺序（同类内拖拽后调用），存 settings，备份自动包含。 */
+    suspend fun saveBuiltinVarOrder(order: List<String>) {
+        withContext(Dispatchers.IO) {
+            putSetting(helper.writableDatabase, KEY_BUILTIN_VAR_ORDER, order.joinToString("\n"))
+        }
+        reload()
+    }
+
+    /** 保存自定义变量显示顺序（同类内拖拽后调用），存 settings，备份自动包含。 */
+    suspend fun saveCustomVarOrder(order: List<String>) {
+        withContext(Dispatchers.IO) {
+            putSetting(helper.writableDatabase, KEY_CUSTOM_VAR_ORDER, order.joinToString("\n"))
+        }
+        reload()
+    }
+
     suspend fun addBlacklistCompany(company: String) {
         val name = company.trim()
         if (name.isEmpty()) return
@@ -1633,6 +1708,155 @@ class DataStore(context: Context) {
         return _data.value.companyBlacklist.any { companyMatchesKeyword(it, company) }
     }
 
+    // ---------------------------------------------------------------------
+    // 岗位屏蔽词 / 标签黑名单（全局共用，所有任务与平台）
+    // ---------------------------------------------------------------------
+
+    suspend fun addJobBlockWord(word: String) =
+        saveGlobalTerms(KEY_JOB_BLOCK_WORDS, addTerm(_data.value.jobBlockWords, word))
+
+    suspend fun renameJobBlockWord(oldWord: String, newWord: String) =
+        saveGlobalTerms(KEY_JOB_BLOCK_WORDS, renameTerm(_data.value.jobBlockWords, oldWord, newWord))
+
+    suspend fun removeJobBlockWord(word: String) =
+        saveGlobalTerms(KEY_JOB_BLOCK_WORDS, removeTerm(_data.value.jobBlockWords, word))
+
+    suspend fun addTagBlacklistWord(word: String) =
+        saveGlobalTerms(KEY_TAG_BLACKLIST, addTerm(_data.value.tagBlacklist, word))
+
+    suspend fun renameTagBlacklistWord(oldWord: String, newWord: String) =
+        saveGlobalTerms(KEY_TAG_BLACKLIST, renameTerm(_data.value.tagBlacklist, oldWord, newWord))
+
+    suspend fun removeTagBlacklistWord(word: String) =
+        saveGlobalTerms(KEY_TAG_BLACKLIST, removeTerm(_data.value.tagBlacklist, word))
+
+    private fun addTerm(current: List<String>, word: String): List<String> {
+        val term = word.trim()
+        if (term.isEmpty()) return current
+        return (current + term).distinctBy { it.lowercase() }
+    }
+
+    private fun renameTerm(current: List<String>, oldWord: String, newWord: String): List<String> {
+        val term = newWord.trim()
+        if (term.isEmpty()) return current
+        val withoutOld = current.filterNot { it.equals(oldWord, ignoreCase = true) }
+        return if (withoutOld.any { it.equals(term, ignoreCase = true) }) withoutOld else withoutOld + term
+    }
+
+    private fun removeTerm(current: List<String>, word: String): List<String> =
+        current.filterNot { it.equals(word, ignoreCase = true) }
+
+    private suspend fun saveGlobalTerms(key: String, list: List<String>) {
+        withContext(Dispatchers.IO) {
+            putSetting(helper.writableDatabase, key, list.joinToString("\n"))
+        }
+        reload()
+    }
+
+    private fun readGlobalTerms(db: SQLiteDatabase, key: String): List<String> =
+        getSetting(db, key, "").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
+    private fun putSetting(db: SQLiteDatabase, key: String, value: String) {
+        db.insertWithOnConflict(
+            "settings", null,
+            ContentValues().apply { put("key", key); put("value", value) },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+    }
+
+    /**
+     * v2.21.0 一次性迁移：岗位屏蔽词/标签黑名单由任务级改全局共用，
+     * 把所有旧任务的 exclude_keywords / tag_blacklist 合并去重迁入全局 settings。
+     * 以标记位保证只迁一次；导入旧版备份（无标记）后 reload 也会补迁。
+     * 任务表旧列保留不删，引擎与 UI 不再读写任务级值。
+     */
+    private fun migrateGlobalBlockLists() {
+        val db = helper.writableDatabase
+        if (getSetting(db, KEY_GLOBAL_BLOCK_MIGRATED, "") == "1") return
+        val excludeRaws = mutableListOf<String>()
+        val tagRaws = mutableListOf<String>()
+        val hasTagColumn = db.rawQuery("PRAGMA table_info(tasks)", null).use { c ->
+            var found = false
+            while (c.moveToNext()) if (c.getString(1) == "tag_blacklist") found = true
+            found
+        }
+        val columns = if (hasTagColumn) "exclude_keywords, tag_blacklist" else "exclude_keywords"
+        db.rawQuery("SELECT $columns FROM tasks", null).use { c ->
+            while (c.moveToNext()) {
+                excludeRaws.add(c.getString(0).orEmpty())
+                if (hasTagColumn) tagRaws.add(c.getString(1).orEmpty())
+            }
+        }
+        db.beginTransaction()
+        try {
+            val blockWords = JobFilter.mergeGlobalTerms(readGlobalTerms(db, KEY_JOB_BLOCK_WORDS), excludeRaws)
+            val tagWords = JobFilter.mergeGlobalTerms(readGlobalTerms(db, KEY_TAG_BLACKLIST), tagRaws)
+            putSetting(db, KEY_JOB_BLOCK_WORDS, blockWords.joinToString("\n"))
+            putSetting(db, KEY_TAG_BLACKLIST, tagWords.joinToString("\n"))
+            putSetting(db, KEY_GLOBAL_BLOCK_MIGRATED, "1")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * v2.23.0 一次性迁移：删除内置变量 {公司}，清理存量话术文本
+     * （templates.content / tasks.greeting / followup_rules.template），句子改通顺。
+     * 以标记位保证只跑一次；导入旧版备份（无标记）后 reload 也会补清。
+     * 自定义变量不动。
+     */
+    private fun migrateStripCompanyVariable() {
+        val db = helper.writableDatabase
+        if (getSetting(db, KEY_COMPANY_VAR_CLEANED, "") == "1") return
+        val fields = listOf(
+            Triple("templates", "id", "content"),
+            Triple("tasks", "id", "greeting"),
+            Triple("followup_rules", "account_id", "template"),
+        )
+        db.beginTransaction()
+        try {
+            for ((table, idCol, textCol) in fields) {
+                val updates = mutableListOf<Pair<Long, String>>()
+                db.rawQuery("SELECT $idCol, $textCol FROM $table", null).use { c ->
+                    while (c.moveToNext()) {
+                        val raw = c.getString(1).orEmpty()
+                        val cleaned = TemplateRenderer.stripCompanyVariable(raw)
+                        if (cleaned != raw) updates.add(c.getLong(0) to cleaned)
+                    }
+                }
+                for ((id, cleaned) in updates) {
+                    db.update(table, ContentValues().apply { put(textCol, cleaned) }, "$idCol=?", arrayOf(id.toString()))
+                }
+            }
+            putSetting(db, KEY_COMPANY_VAR_CLEANED, "1")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * v2.25.0 一次性迁移：追聊模板「二次追聊」改名为「自定义」（仅名字恰为该名称的追聊模板）。
+     * 以标记位保证只跑一次；导入旧版备份（无标记）后 reload 也会补改。
+     */
+    private fun migrateRenameFollowUpTemplate() {
+        val db = helper.writableDatabase
+        if (getSetting(db, KEY_FOLLOWUP_TEMPLATE_RENAMED, "") == "1") return
+        db.beginTransaction()
+        try {
+            db.execSQL(
+                "UPDATE templates SET name='自定义' WHERE name='二次追聊' AND scene=?",
+                arrayOf(TemplateScene.FOLLOW_UP.name),
+            )
+            putSetting(db, KEY_FOLLOWUP_TEMPLATE_RENAMED, "1")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     suspend fun setMyName(name: String) {
         withContext(Dispatchers.IO) {
             helper.writableDatabase.insertWithOnConflict(
@@ -1654,6 +1878,31 @@ class DataStore(context: Context) {
     suspend fun clearLogs() {
         withContext(Dispatchers.IO) {
             helper.writableDatabase.delete("logs", null, null)
+        }
+        reload()
+    }
+
+    // ---------------------------------------------------------------------
+    // 数据备份导出 / 导入
+    // ---------------------------------------------------------------------
+
+    /** 导出全部业务数据为备份 JSON 文本（不含运行日志）。 */
+    suspend fun exportBackupJson(appVersion: String): String = withContext(Dispatchers.IO) {
+        BackupManager.exportJson(
+            helper.readableDatabase,
+            appVersion,
+            System.currentTimeMillis(),
+        )
+    }
+
+    /**
+     * 导入备份并覆盖当前全部业务数据（运行日志保留）。
+     * 格式校验或写入失败时抛异常，现有数据不被破坏（事务回滚）。
+     */
+    suspend fun importBackupJson(text: String) {
+        val data = com.jobmate.app.core.BackupFormat.decode(text)
+        withContext(Dispatchers.IO) {
+            BackupManager.importData(helper.writableDatabase, data)
         }
         reload()
     }
@@ -1791,6 +2040,9 @@ class DataStore(context: Context) {
             followUpExcluded = excludedIdx >= 0 && c.getInt(excludedIdx) == 1,
             labels = c.getString(c.getColumnIndexOrThrow("labels")),
             salary = c.getString(c.getColumnIndexOrThrow("salary")),
+            platformTimeText = c.getColumnIndex("platform_time_text").let { idx ->
+                if (idx >= 0) c.getString(idx).orEmpty() else ""
+            },
         )
     }
 
@@ -1826,8 +2078,11 @@ class DataStore(context: Context) {
         keywords = c.getString(c.getColumnIndexOrThrow("keywords")),
         excludeKeywords = c.getString(c.getColumnIndexOrThrow("exclude_keywords")),
         excludeCompanies = c.getString(c.getColumnIndexOrThrow("exclude_companies")),
-        maxTotal = c.getInt(c.getColumnIndexOrThrow("max_total")),
-        dailyCap = c.getInt(c.getColumnIndexOrThrow("daily_cap")),
+        tagBlacklist = c.getColumnIndex("tag_blacklist").let { idx -> if (idx >= 0) c.getString(idx) ?: "" else "" },
+        deliveryCap = LoopMath.mergeLegacyDeliveryCap(
+            c.getInt(c.getColumnIndexOrThrow("max_total")),
+            c.getInt(c.getColumnIndexOrThrow("daily_cap")),
+        ),
         intervalMinMs = c.getLong(c.getColumnIndexOrThrow("interval_min_ms")),
         intervalMaxMs = c.getLong(c.getColumnIndexOrThrow("interval_max_ms")),
         greeting = c.getString(c.getColumnIndexOrThrow("greeting")),
@@ -1898,6 +2153,13 @@ class DataStore(context: Context) {
         const val KEY_ONBOARDING = "onboarding_done"
         const val KEY_INIT_SYNC = "init_sync_done"
         const val KEY_COMPANY_BLACKLIST = "company_blacklist"
+        const val KEY_JOB_BLOCK_WORDS = "job_block_words"
+        const val KEY_TAG_BLACKLIST = "tag_blacklist"
+        const val KEY_GLOBAL_BLOCK_MIGRATED = "global_block_migrated"
+        const val KEY_COMPANY_VAR_CLEANED = "company_var_cleaned"
+        const val KEY_FOLLOWUP_TEMPLATE_RENAMED = "followup_template_renamed"
+        const val KEY_BUILTIN_VAR_ORDER = "builtin_var_order"
+        const val KEY_CUSTOM_VAR_ORDER = "custom_var_order"
         const val DEFAULT_FOLLOW_UP_TEMPLATE = "您好，之前投递了{岗位}的简历，想了解一下目前的进展，如有时间请回复，谢谢！"
     }
 }

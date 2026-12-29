@@ -64,7 +64,10 @@ import com.jobmate.app.core.LoopMath
 import com.jobmate.app.core.Task
 import com.jobmate.app.core.TaskStatus
 import com.jobmate.app.core.TemplateRenderer
+import com.jobmate.app.core.isFilterValueSelected
 import com.jobmate.app.core.splitFilterTags
+import com.jobmate.app.core.splitFilterValues
+import com.jobmate.app.core.toggleFilterValue
 import com.jobmate.app.ui.components.IosButton
 import com.jobmate.app.ui.components.IosButtonStyle
 import com.jobmate.app.ui.components.IosCard
@@ -95,8 +98,8 @@ private val TYPE_OPTIONS = listOf("不限", "全职", "兼职", "实习")
 
 private val GREETING_PRESETS = listOf(
     "简短" to "您好，我对{岗位}岗位很感兴趣，方便聊聊吗？",
-    "热情" to "您好，看到{公司}在招{岗位}，我的经历比较匹配，很期待有机会和您沟通，谢谢！",
-    "正式" to "您好，我想应聘{公司}的{岗位}职位，我的简历与岗位要求较为匹配，期待您的回复。",
+    "热情" to "您好，看到您在招{岗位}，我的经历比较匹配，很期待有机会和您沟通，谢谢！",
+    "正式" to "您好，我想应聘{岗位}职位，我的简历与岗位要求较为匹配，期待您的回复。",
 )
 
 private val GREETING_OTHER_LABEL = "其他"
@@ -141,7 +144,6 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
     var publishDate by rememberSaveable(taskId) { mutableStateOf(existingProfile?.publishDate?.ifBlank { "不限" } ?: "不限") }
     var hotFilter by rememberSaveable(taskId) { mutableStateOf(existingProfile?.hotFilter?.ifBlank { "不限" } ?: "不限") }
     var activeStatus by rememberSaveable(taskId) { mutableStateOf(existingProfile?.activeStatus?.ifBlank { "不限" } ?: "不限") }
-    var extraTags by rememberSaveable(taskId) { mutableStateOf(existingProfile?.extraTags ?: "") }
 
     var presetIndex by rememberSaveable(taskId) {
         val initial = existing?.greeting ?: GREETING_PRESETS.first().second
@@ -151,8 +153,7 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
     var greeting by rememberSaveable(taskId) {
         mutableStateOf(existing?.greeting ?: GREETING_PRESETS.first().second)
     }
-    var maxTotal by rememberSaveable(taskId) { mutableStateOf((existing?.maxTotal ?: 30).toString()) }
-    var dailyCap by rememberSaveable(taskId) { mutableStateOf((existing?.dailyCap ?: 30).toString()) }
+    var deliveryCap by rememberSaveable(taskId) { mutableStateOf((existing?.deliveryCap ?: 30).toString()) }
     var minSec by rememberSaveable(taskId) { mutableStateOf(((existing?.intervalMinMs ?: 8000) / 1000).toString()) }
     var maxSec by rememberSaveable(taskId) { mutableStateOf(((existing?.intervalMaxMs ?: 20000) / 1000).toString()) }
     var taskName by rememberSaveable(taskId) { mutableStateOf(existing?.name ?: "") }
@@ -177,14 +178,9 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                     error = "请填写任务名称"
                     return false
                 }
-                val total = maxTotal.trim().toIntOrNull()
-                if (total == null || total <= 0) {
-                    error = "请填写总投递数（需大于 0）"
-                    return false
-                }
-                val cap = dailyCap.trim().toIntOrNull()
+                val cap = deliveryCap.trim().toIntOrNull()
                 if (cap == null || cap <= 0) {
-                    error = "请填写每日上限（需大于 0）"
+                    error = "请填写任务投递上限（需大于 0）"
                     return false
                 }
                 val minS = minSec.trim().toLongOrNull()
@@ -225,8 +221,7 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
             step = 2
             return
         }
-        val total = maxTotal.trim().toIntOrNull() ?: 30
-        val cap = dailyCap.trim().toIntOrNull() ?: 30
+        val cap = deliveryCap.trim().toIntOrNull() ?: 30
         val minS = (minSec.trim().toLongOrNull() ?: 8L).coerceAtLeast(1L)
         val maxS = (maxSec.trim().toLongOrNull() ?: 20L).coerceAtLeast(minS)
         val range = FilterCatalog.bandOf(account.platform, salaryLabel)
@@ -244,19 +239,20 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                     city = city.trim(),
                     salaryMinK = range.minK,
                     salaryMaxK = range.maxK,
-                    experience = experience.takeIf { it != "不限" }.orEmpty(),
-                    education = education.takeIf { it != "不限" }.orEmpty(),
-                    companySize = companySize.takeIf { it != "不限" }.orEmpty(),
-                    companyNature = companyNature.takeIf { it != "不限" }.orEmpty(),
+                    experience = splitFilterValues(experience).joinToString("、"),
+                    education = splitFilterValues(education).joinToString("、"),
+                    companySize = splitFilterValues(companySize).joinToString("、"),
+                    companyNature = splitFilterValues(companyNature).joinToString("、"),
                     industry = industry.trim(),
-                    jobType = jobType.takeIf { it != "不限" }.orEmpty(),
+                    jobType = splitFilterValues(jobType).joinToString("、"),
                     extra = extra.trim(),
                     salaryLabel = salaryLabel.takeIf { it != "不限" }.orEmpty(),
-                    financing = financingStage.takeIf { it != "不限" }.orEmpty(),
-                    publishDate = publishDate.takeIf { it != "不限" }.orEmpty(),
-                    hotFilter = hotFilter.takeIf { it != "不限" }.orEmpty(),
+                    financing = splitFilterValues(financingStage).joinToString("、"),
+                    publishDate = splitFilterValues(publishDate).joinToString("、"),
+                    hotFilter = splitFilterValues(hotFilter).joinToString("、"),
                     activeStatus = activeStatus.takeIf { it != "不限" }.orEmpty(),
-                    extraTags = extraTags.trim(),
+                    // 「其他标签」已从向导移除；保留旧值，避免编辑任务时丢数据，适配器仍会应用
+                    extraTags = existingProfile?.extraTags ?: "",
                 ),
             )
             val id = app.store.saveTask(
@@ -265,10 +261,11 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                     accountId = account.id,
                     name = finalName,
                     keywords = keywords,
+                    // 岗位屏蔽词/标签黑名单已改全局共用管理；旧列保留原值不动，避免编辑任务时清掉历史数据
                     excludeKeywords = existing?.excludeKeywords ?: "",
                     excludeCompanies = existing?.excludeCompanies ?: "",
-                    maxTotal = total.coerceAtLeast(1),
-                    dailyCap = cap.coerceAtLeast(1),
+                    tagBlacklist = existing?.tagBlacklist ?: "",
+                    deliveryCap = cap.coerceAtLeast(1),
                     intervalMinMs = minS * 1000,
                     intervalMaxMs = maxS * 1000,
                     greeting = greeting.trim(),
@@ -334,21 +331,19 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                                 IosField(
                                     value = keywords,
                                     onValueChange = { keywords = it },
-                                    placeholder = "例如：Android 开发",
-                                    label = "职位关键词",
+                                    placeholder = "例如：软件测试工程师",
+                                    label = "职位搜索关键词",
                                     singleLine = false,
                                     minLines = 3,
-                                    hint = "多个关键词用逗号或换行分隔；不填则浏览平台推荐职位",
+                                    hint = "去平台搜索职位用的关键词，只填一个；不填则浏览平台推荐职位",
                                 )
-
                             }
                         }
                         SectionHeader("投递数量与间隔", Modifier.padding(start = 16.dp))
                         IosCard(Modifier.padding(horizontal = 16.dp)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    IosField(maxTotal, { maxTotal = it.filter(Char::isDigit) }, "30", label = "总投递数", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f), required = true)
-                                    IosField(dailyCap, { dailyCap = it.filter(Char::isDigit) }, "30", label = "每日上限", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f), required = true)
+                                    IosField(deliveryCap, { deliveryCap = it.filter(Char::isDigit) }, "30", label = "任务投递上限", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f), required = true, hint = "本任务实际投递的简历份数，达到后自动停止")
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     IosField(minSec, { minSec = it.filter(Char::isDigit) }, "8", label = "最小间隔（秒）", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f), required = true)
@@ -366,16 +361,16 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 IosField(value = city, onValueChange = { city = it }, placeholder = "例如：深圳", label = "城市")
                                 if (catalog.hotFilter.isNotEmpty()) {
-                                    OptionChips("热门筛选", catalog.hotFilter, hotFilter) { hotFilter = it }
+                                    MultiOptionChips("热门筛选", catalog.hotFilter, hotFilter) { hotFilter = it }
                                 }
                                 OptionChips("薪资范围", catalog.salary.map { it.label }, salaryLabel) { salaryLabel = it }
-                                OptionChips("学历要求", catalog.education, education) { education = it }
-                                OptionChips("经验要求", catalog.experience, experience) { experience = it }
+                                MultiOptionChips("学历要求", catalog.education, education) { education = it }
+                                MultiOptionChips("经验要求", catalog.experience, experience) { experience = it }
                                 if (catalog.jobType.isNotEmpty()) {
-                                    OptionChips("工作性质", catalog.jobType, jobType) { jobType = it }
+                                    MultiOptionChips("工作性质", catalog.jobType, jobType) { jobType = it }
                                 }
                                 if (catalog.publishDate.isNotEmpty()) {
-                                    OptionChips("发布日期", catalog.publishDate, publishDate) { publishDate = it }
+                                    MultiOptionChips("发布日期", catalog.publishDate, publishDate) { publishDate = it }
                                 }
                                 if (catalog.activeStatus.isNotEmpty()) {
                                     OptionChips("活跃状态", catalog.activeStatus, activeStatus) { activeStatus = it }
@@ -388,23 +383,16 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                         SectionHeader("公司要求", Modifier.padding(start = 16.dp))
                         IosCard(Modifier.padding(horizontal = 16.dp)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                OptionChips("公司规模", catalog.companySize, companySize) { companySize = it }
+                                MultiOptionChips("公司规模", catalog.companySize, companySize) { companySize = it }
                                 if (catalog.companyNature.isNotEmpty()) {
-                                    OptionChips("公司性质", catalog.companyNature, companyNature) { companyNature = it }
+                                    MultiOptionChips("公司性质", catalog.companyNature, companyNature) { companyNature = it }
                                 }
                                 if (catalog.financing.isNotEmpty()) {
-                                    OptionChips("融资阶段", catalog.financing, financingStage) { financingStage = it }
+                                    MultiOptionChips("融资阶段", catalog.financing, financingStage) { financingStage = it }
                                 }
                                 if (platform == Platform.ZHAOPIN) {
                                     IosField(value = industry, onValueChange = { industry = it }, placeholder = "例如：互联网电商", label = "行业")
                                 }
-                                IosField(
-                                    value = extraTags,
-                                    onValueChange = { extraTags = it },
-                                    placeholder = "例如：白盒测试、自动化测试",
-                                    label = "其他标签",
-                                    hint = "支持中英文逗号、顿号或换行分隔；可不填",
-                                )
                             }
                         }
                         Text(
@@ -451,7 +439,7 @@ fun TaskWizardScreen(taskId: Long, data: LoadedData, engineBusy: Boolean, onBack
                             }
                             Text("话术预览", fontSize = 12.sp, color = colors.secondary)
                             val previewText = TemplateRenderer.render(
-                                greeting, "Android 开发", "某某科技",
+                                greeting, "Android 开发",
                                 selectedAccount?.nickname ?: data.myName,
                                 data.customVars,
                             ).trim()
@@ -707,6 +695,34 @@ private fun OptionChips(label: String, options: List<String>, selected: String, 
                     Modifier.clip(RoundedCornerShape(10.dp))
                         .background(if (isSelected) colors.accentFill else colors.fill)
                         .clickable { onSelect(option) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(option, fontSize = 14.sp, color = if (isSelected) Color.White else colors.text, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** 多选 chips：点选切换可多选，「不限」与具体选项互斥；value 为顿号拼接的保存值。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MultiOptionChips(label: String, options: List<String>, value: String, onChange: (String) -> Unit) {
+    val colors = Ios.colors
+    Column {
+        Text(label, fontSize = 13.sp, color = colors.secondary, modifier = Modifier.padding(start = 2.dp))
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { option ->
+                val isSelected = isFilterValueSelected(value, option)
+                Box(
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) colors.accentFill else colors.fill)
+                        .clickable { onChange(toggleFilterValue(value, option)) }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text(option, fontSize = 14.sp, color = if (isSelected) Color.White else colors.text, maxLines = 1)

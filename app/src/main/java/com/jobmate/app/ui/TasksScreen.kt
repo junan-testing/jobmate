@@ -396,7 +396,7 @@ private fun TaskCard(
     onTogglePin: () -> Unit,
 ) {
     val colors = Ios.colors
-    val finished = task.maxTotal > 0 && task.executed >= task.maxTotal
+    val finished = task.deliveryCap > 0 && task.executed >= task.deliveryCap
     val statusLabel = when {
         running -> "运行中"
         finished -> "已完成"
@@ -527,12 +527,12 @@ private fun TaskCard(
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IosProgress(
-                    if (task.maxTotal > 0) task.executed.toFloat() / task.maxTotal else 0f,
+                    if (task.deliveryCap > 0) task.executed.toFloat() / task.deliveryCap else 0f,
                     Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "${task.executed}/${task.maxTotal}",
+                    "${task.executed}/${task.deliveryCap}",
                     fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.text,
                 )
             }
@@ -542,7 +542,7 @@ private fun TaskCard(
                 Modifier.fillMaxWidth().padding(top = 10.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                TaskRuleMetricA("每日上限", "${task.dailyCap} 个", colors.blue, Modifier.weight(1f))
+                TaskRuleMetricA("投递上限", "${task.deliveryCap} 个", colors.blue, Modifier.weight(1f))
                 Box(Modifier.width(1.dp).height(34.dp).background(colors.separator))
                 TaskRuleMetricA(
                     "投递间隔",
@@ -944,7 +944,7 @@ private fun taskMatches(task: Task, data: LoadedData, query: String): Boolean {
     val account = data.account(task.accountId)
     val profile = data.filterProfile(task.filterProfileId)
     val haystack = listOf(
-        task.name, task.keywords, task.greeting, task.excludeCompanies, task.excludeKeywords,
+        task.name, task.keywords, task.greeting, task.excludeCompanies,
         account?.nickname.orEmpty(), account?.platform?.label.orEmpty(),
         profile?.name.orEmpty(), profile?.summary().orEmpty(),
     ).joinToString(" ")

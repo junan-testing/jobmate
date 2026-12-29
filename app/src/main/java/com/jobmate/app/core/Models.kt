@@ -54,6 +54,8 @@ data class Conversation(
     val followUpExcluded: Boolean = false,
     val labels: String = "",
     val salary: String = "",
+    /** 平台会话列表显示的日期原文（如「昨天」「周一」），同步时原样保存，列表优先原样显示；空表示无原文。 */
+    val platformTimeText: String = "",
 )
 
 enum class Direction { IN, OUT }
@@ -150,10 +152,13 @@ data class Task(
     val accountId: Long,
     val name: String,
     val keywords: String = "",
+    /** 旧版任务级岗位屏蔽词（v2.21.0 起改全局共用管理，此列仅保留兼容，不再读写生效）。 */
     val excludeKeywords: String = "",
     val excludeCompanies: String = "",
-    val maxTotal: Int = 30,
-    val dailyCap: Int = 30,
+    /** 旧版任务级标签黑名单（v2.21.0 起改全局共用管理，此列仅保留兼容，不再读写生效）。 */
+    val tagBlacklist: String = "",
+    /** 任务投递上限：本任务实际投递的简历份数，达到后自动停止；重置进度后可重新投递。 */
+    val deliveryCap: Int = 30,
     val intervalMinMs: Long = 8000,
     val intervalMaxMs: Long = 20000,
     val greeting: String = "",
@@ -214,6 +219,8 @@ data class ScannedConversation(
     val unread: Boolean = false,
     val previewIsOurs: Boolean = false,
     val salary: String = "",
+    /** 平台会话列表上显示的时间文本（如「昨天」「12月25日」），同步时换算为消息日期；读不到为空。 */
+    val timeText: String = "",
 )
 
 private val DRAFT_PREVIEW_REGEX = Regex("^\\s*[\\[【]\\s*草稿\\s*[\\]】]?\\s*[:：]?\\s*")
@@ -282,7 +289,13 @@ data class LoadedData(
     val onboardingDone: Boolean = true,
     val initSyncDone: Boolean = false,
     val customVars: Map<String, String> = emptyMap(),
+    /** 内置变量显示顺序（变量名如 {岗位}），空表示默认顺序。 */
+    val builtinVarOrder: List<String> = emptyList(),
     val companyBlacklist: List<String> = emptyList(),
+    /** 岗位屏蔽词（全局共用，所有任务与平台）：职位名/公司/标签或详情命中时跳过并提示。 */
+    val jobBlockWords: List<String> = emptyList(),
+    /** 标签黑名单（全局共用，所有任务与平台）：职位卡片标签命中时跳过并提示。 */
+    val tagBlacklist: List<String> = emptyList(),
     val knownCompanies: List<KnownCompany> = emptyList(),
     val automationComponents: List<AutomationComponentOverride> = emptyList(),
     val themeConfig: AppThemeConfig = AppThemeConfig(),

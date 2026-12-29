@@ -434,7 +434,7 @@ private fun ConversationCard(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = Formatters.chatTime(conv.lastMessageAt, now),
+                        text = Formatters.chatTimeLabel(conv.platformTimeText, conv.lastMessageAt, now),
                         fontSize = 12.sp,
                         color = colors.secondary,
                         maxLines = 1,

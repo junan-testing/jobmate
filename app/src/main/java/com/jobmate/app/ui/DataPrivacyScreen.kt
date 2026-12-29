@@ -14,16 +14,33 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jobmate.app.core.BackupFormat
 import com.jobmate.app.ui.components.IosCard
+import com.jobmate.app.ui.components.IosDialog
+import com.jobmate.app.ui.components.IosDivider
+import com.jobmate.app.ui.components.IosRow
 import com.jobmate.app.ui.components.SubNav
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.jobmate.app.ui.theme.Ios
 
 private data class PrivacyPoint(val title: String, val body: String)
@@ -31,6 +48,62 @@ private data class PrivacyPoint(val title: String, val body: String)
 @Composable
 fun DataPrivacyScreen(onBack: () -> Unit) {
     val colors = Ios.colors
+    val app = rememberApp()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    // 待确认导入的备份文本与解析结果；确认前不触碰现有数据。
+    var pendingImport by remember { mutableStateOf<Pair<String, BackupFormat.BackupData>?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val result = runCatching {
+                val version = context.packageManager
+                    .getPackageInfo(context.packageName, 0).versionName ?: ""
+                val json = app.store.exportBackupJson(version)
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("无法打开所选文件")
+                }
+            }
+            busy = false
+            context.toast(
+                if (result.isSuccess) "备份已导出"
+                else "导出失败：${result.exceptionOrNull()?.message ?: "未知错误"}",
+            )
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val result = runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        input.readBytes().toString(Charsets.UTF_8)
+                    } ?: error("无法打开所选文件")
+                }
+                // 先完整校验格式与版本，校验通过才弹确认框。
+                text to BackupFormat.decode(text)
+            }
+            busy = false
+            result.onSuccess { pendingImport = it }
+                .onFailure {
+                    context.toast(
+                        (it as? BackupFormat.BackupException)?.message
+                            ?: "导入失败：${it.message ?: "未知错误"}",
+                    )
+                }
+        }
+    }
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
         SubNav("数据与隐私", onBack)
         Column(
@@ -43,6 +116,15 @@ fun DataPrivacyScreen(onBack: () -> Unit) {
                 color = colors.secondary,
                 lineHeight = 22.sp,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+            )
+
+            BackupSection(
+                busy = busy,
+                onExport = {
+                    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))
+                    exportLauncher.launch("海投助手备份-$date.json")
+                },
+                onImport = { importLauncher.launch(arrayOf("*/*")) },
             )
 
             PrivacySection(
@@ -97,7 +179,7 @@ fun DataPrivacyScreen(onBack: () -> Unit) {
                     ),
                     PrivacyPoint(
                         "卸载或清除数据",
-                        "会移除本机 SQLite 数据库和全部本地配置；需要保留的投递记录请在操作前自行记录或导出。",
+                        "会移除本机 SQLite 数据库和全部本地配置；操作前请先用上方「导出备份」保存数据，卸载后无法恢复。",
                     ),
                     PrivacyPoint(
                         "已投公司名单",
@@ -126,6 +208,51 @@ fun DataPrivacyScreen(onBack: () -> Unit) {
             )
 
             Spacer(Modifier.height(36.dp))
+        }
+    }
+
+    pendingImport?.let { (text, data) ->
+        val exportedDate = if (data.exportedAt > 0) {
+            java.time.Instant.ofEpochMilli(data.exportedAt)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        } else {
+            "未知时间"
+        }
+        IosDialog(
+            title = "导入备份？",
+            onDismiss = { pendingImport = null },
+            onConfirm = {
+                pendingImport = null
+                busy = true
+                scope.launch {
+                    val result = runCatching { app.store.importBackupJson(text) }
+                    busy = false
+                    context.toast(
+                        if (result.isSuccess) "备份已导入"
+                        else "导入失败，现有数据未被修改：${result.exceptionOrNull()?.message ?: "未知错误"}",
+                    )
+                }
+            },
+            confirmText = "覆盖导入",
+            destructive = true,
+        ) {
+            Text(
+                "备份导出于 $exportedDate" +
+                    (if (data.appVersion.isNotBlank()) "（应用版本 ${data.appVersion}）" else "") +
+                    "，含账号 ${data.rowCount("accounts")} 个、任务 ${data.rowCount("tasks")} 个、" +
+                    "会话 ${data.rowCount("conversations")} 条、投递记录 ${data.rowCount("applications")} 条、" +
+                    "已投公司 ${data.rowCount("known_companies")} 家。",
+                fontSize = 14.sp,
+                color = colors.secondary,
+                lineHeight = 21.sp,
+            )
+            Text(
+                "导入将覆盖当前全部数据（运行日志保留），且无法撤销。建议先导出一份当前数据的备份。",
+                fontSize = 14.sp,
+                color = colors.secondary,
+                lineHeight = 21.sp,
+            )
         }
     }
 }
@@ -176,6 +303,47 @@ private fun PrivacySection(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun BackupSection(busy: Boolean, onExport: () -> Unit, onImport: () -> Unit) {
+    val colors = Ios.colors
+    Column(Modifier.padding(top = 14.dp)) {
+        Text(
+            "数据备份",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.text,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Text(
+            "卸载应用会清除全部本地数据，换机或重装前请先导出备份。",
+            fontSize = 14.sp,
+            color = colors.secondary,
+            lineHeight = 20.sp,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
+        )
+        IosCard {
+            Column {
+                IosRow(
+                    title = "导出备份",
+                    subtitle = "账号、任务、会话、投递记录、已投公司、黑名单、话术与设置打包为一个 JSON 文件（不含运行日志）。备份含求职数据，请勿随意转发。",
+                    showChevron = true,
+                    enabled = !busy,
+                    onClick = onExport,
+                )
+                IosDivider()
+                IosRow(
+                    title = "导入备份",
+                    subtitle = "选择此前导出的备份文件，确认后将覆盖当前全部数据（运行日志保留）。",
+                    showChevron = true,
+                    enabled = !busy,
+                    onClick = onImport,
+                )
             }
         }
     }

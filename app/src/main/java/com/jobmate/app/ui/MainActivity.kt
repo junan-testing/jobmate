@@ -270,7 +270,9 @@ fun AppRoot() {
         route = "tabs"
     }
 
-    BackHandler(enabled = route != "tabs") { backToTabs() }
+    BackHandler(enabled = route != "tabs") {
+        if (route in setOf("blockCompany", "blockWords", "blockTags")) navigate("blockManage") else backToTabs()
+    }
 
     Box(Modifier.fillMaxSize().background(Ios.colors.bg)) {
         Box(Modifier.fillMaxSize()) {
@@ -307,8 +309,16 @@ fun AppRoot() {
                             onNewTask = { navigate("taskEdit", 0L) },
                             onOpenAccounts = { navigate("accounts") },
                             onOpenPermissions = {
-                                if (!context.openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
-                                    context.toast("请在系统设置中开启无障碍服务")
+                                // 横幅文案按缺失的权限切换，跳转也必须跟着切换：
+                                // 无障碍未开先去无障碍设置，只缺消息读取时去通知使用权设置。
+                                if (!accessibilityOn) {
+                                    if (!context.openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
+                                        context.toast("请在系统设置中开启无障碍服务")
+                                    }
+                                } else if (!notifListenerOn) {
+                                    if (!context.openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) {
+                                        context.toast("请在系统设置中开启通知使用权")
+                                    }
                                 }
                             },
                         )
@@ -366,7 +376,7 @@ fun AppRoot() {
                             onOpenPrivacy = { navigate("privacy") },
                             onOpenAbout = { navigate("about") },
                             onOpenVariables = { navigate("variables") },
-                            onOpenBlacklist = { navigate("blacklist") },
+                            onOpenBlockManage = { navigate("blockManage") },
                             onOpenAppliedCompanies = { navigate("appliedCompanies") },
                         )
                     }
@@ -392,7 +402,10 @@ fun AppRoot() {
                     "license" -> LicenseScreen(onBack = { backToTabs() })
                     "changelog" -> ChangelogScreen(onBack = { backToTabs() })
                     "variables" -> VariableManageScreen(data, onBack = { backToTabs() })
-                    "blacklist" -> CompanyBlacklistScreen(data, onBack = { backToTabs() })
+                    "blockManage" -> BlockManageScreen(data, onBack = { backToTabs() }, onOpenModule = { navigate(it) })
+                    "blockCompany" -> BlockCompanyScreen(data, onBack = { navigate("blockManage") })
+                    "blockWords" -> BlockWordsScreen(data, onBack = { navigate("blockManage") })
+                    "blockTags" -> BlockTagsScreen(data, onBack = { navigate("blockManage") })
                     "appliedCompanies" -> AppliedCompaniesScreen(data, onBack = { backToTabs() })
                 }
         }

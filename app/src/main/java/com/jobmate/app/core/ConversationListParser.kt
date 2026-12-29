@@ -72,6 +72,7 @@ object ConversationListParser {
             val (rawCompany, job) = splitSubtitle(subtitle)
             val company = sanitizeCompanyName(rawCompany)
             val salary = findSalary(parts.drop(2))
+            val timeText = parts.firstOrNull { it.matches(timeRegex) }.orEmpty()
             var ours = false
             var preview = ""
             for (i in 2 until parts.size) {
@@ -88,13 +89,59 @@ object ConversationListParser {
             if (preview.isEmpty()) continue
             val conv = ScannedConversation(
                 name, company, job,
-                preview.take(80), unread = false, previewIsOurs = ours, salary = salary,
+                preview.take(80), unread = false, previewIsOurs = ours, salary = salary, timeText = timeText,
             )
             out.putIfAbsent(name + "|" + company, conv)
         }
         return out.values.toList()
     }
 
+
+    /** 带纵坐标的文本节点（无障碍节点 bounds 的 top/bottom），供整行与独立字段节点关联。 */
+    data class PositionedText(val text: String, val top: Int, val bottom: Int) {
+        val centerY: Int get() = (top + bottom) / 2
+    }
+
+    /**
+     * 同一会话两次扫到的结果合并：先扫到的时间为空、后扫到有时间时补上，不保留空值。
+     * 其余字段以先扫到的为准（跨页重复行内容一致）。
+     */
+    fun mergeScanned(existing: ScannedConversation, incoming: ScannedConversation): ScannedConversation =
+        if (existing.timeText.isBlank() && incoming.timeText.isNotBlank()) {
+            existing.copy(timeText = incoming.timeText)
+        } else {
+            existing
+        }
+
+    /**
+     * BOSS 整行合并节点不含时间，时间是独立节点。解析整行后，把独立时间节点按纵坐标
+     * 关联回对应会话行：时间节点中心须落在该行纵向范围内，且不落入任何另一行的范围
+     * （重叠时宁可不关联，避免相邻行错配）。
+     */
+    fun parseMergedWithTimes(nodes: List<PositionedText>): List<ScannedConversation> {
+        val rows = nodes.mapNotNull { node ->
+            parseMergedTexts(listOf(node.text)).firstOrNull()?.let { node to it }
+        }
+        if (rows.isEmpty()) return emptyList()
+        val timeNodes = nodes.filter { it.text.trim().matches(timeRegex) }
+        val out = LinkedHashMap<String, ScannedConversation>()
+        for ((node, conv) in rows) {
+            var result = conv
+            if (result.timeText.isBlank() && node.bottom > node.top) {
+                val candidate = timeNodes
+                    .filter { t ->
+                        t.centerY in node.top..node.bottom &&
+                            rows.count { (other, _) -> other.bottom > other.top && t.centerY in other.top..other.bottom } == 1
+                    }
+                    .minByOrNull { kotlin.math.abs(it.centerY - node.centerY) }
+                if (candidate != null) result = result.copy(timeText = candidate.text.trim())
+            }
+            val key = result.hrName + "|" + result.company
+            val prev = out[key]
+            out[key] = if (prev == null) result else mergeScanned(prev, result)
+        }
+        return out.values.toList()
+    }
 
     private val nameWithTitle = Regex("^[\\u4e00-\\u9fa5A-Za-z·]{1,8}(女士|先生|小姐)$")
     private val statusOnly = Regex("^\\[(已读|未读|送达|已回复|对方已读|新招呼)\\]$")
@@ -121,6 +168,7 @@ object ConversationListParser {
             val (rawCompany, job) = splitSubtitle(subtitle.replace("｜", "|"))
             val company = sanitizeCompanyName(rawCompany)
             val salary = findSalary(clean)
+            val timeText = clean.firstOrNull { it.matches(timeRegex) }.orEmpty()
             var ours = false
             var preview = ""
             val others = clean.filter {
@@ -141,7 +189,7 @@ object ConversationListParser {
             val unread = clean.any { isBadge(it) }
             val conv = ScannedConversation(
                 name, company, job,
-                preview.take(80), unread, ours, salary = salary,
+                preview.take(80), unread, ours, salary = salary, timeText = timeText,
             )
             out.putIfAbsent(name + "|" + company, conv)
         }
@@ -172,6 +220,7 @@ object ConversationListParser {
                     !timeRegex.matches(it) && !isBadge(it) && it.length in 1..20
             }?.let(::sanitizeHrName) ?: continue
             val salary = findSalary(clean)
+            val timeText = clean.firstOrNull { it.matches(timeRegex) }.orEmpty()
             val others = clean.filter {
                 it != name && !timeRegex.matches(it) && !isBadge(it) && it !in noise &&
                     !isSalaryToken(it) && !salaryCountRegex.matches(it)
@@ -196,7 +245,7 @@ object ConversationListParser {
             val company = sanitizeCompanyName(rawCompany)
             val conv = ScannedConversation(
                 name, company, job,
-                preview, unread, ours, salary = salary,
+                preview, unread, ours, salary = salary, timeText = timeText,
             )
             out.putIfAbsent(name + "|" + company, conv)
         }

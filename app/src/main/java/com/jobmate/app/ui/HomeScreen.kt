@@ -129,8 +129,8 @@ fun HomeScreen(
                     label = engine.label,
                     taskName = runningTask?.name,
                     step = engine.step,
-                    fraction = if (runningTask != null && runningTask.maxTotal > 0) {
-                        runningTask.executed.toFloat() / runningTask.maxTotal.toFloat()
+                    fraction = if (runningTask != null && runningTask.deliveryCap > 0) {
+                        runningTask.executed.toFloat() / runningTask.deliveryCap.toFloat()
                     } else 0f,
                 )
             }

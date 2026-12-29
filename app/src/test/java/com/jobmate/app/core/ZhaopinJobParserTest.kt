@@ -3,6 +3,7 @@ package com.jobmate.app.core
 import com.jobmate.app.automation.zhaopin.ZhaopinJobNode
 import com.jobmate.app.automation.zhaopin.parseZhaopinJobCards
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,7 +20,9 @@ class ZhaopinJobParserTest {
         assertEquals("pc测试工程师", cards[0].title)
         assertEquals("软通动力信息技术(集团)", cards[0].company)
         assertEquals("9000-13000元", cards[0].salary)
-        assertTrue(cards[0].tags.any { it.contains("许女士") })
+        // 标签只取标签行小标签，HR/融资/规模不进 tags
+        assertEquals(listOf("本科", "5-10年", "系统测试", "JIRA", "软件/IT服务"), cards[0].tags)
+        assertFalse(cards[0].tags.any { it.contains("许女士") || it.contains("已上市") || it.contains("10000人") })
     }
 
     @Test
@@ -33,5 +36,6 @@ class ZhaopinJobParserTest {
         assertEquals("高级测试工程师", cards[0].title)
         assertEquals("上海微创软件", cards[0].company)
         assertEquals("9000-11000元", cards[0].salary)
+        assertEquals(listOf("大专", "1-3年", "功能测试", "自动化测试"), cards[0].tags)
     }
 }

@@ -4,7 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 12) {
+class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobmate.db", null, 14) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -48,7 +48,8 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
               applied_at INTEGER NOT NULL DEFAULT 0,
               archived INTEGER NOT NULL DEFAULT 0,
               followup_excluded INTEGER NOT NULL DEFAULT 0,
-              labels TEXT NOT NULL DEFAULT ''
+              labels TEXT NOT NULL DEFAULT '',
+              platform_time_text TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent(),
         )
@@ -96,6 +97,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
               keywords TEXT NOT NULL DEFAULT '',
               exclude_keywords TEXT NOT NULL DEFAULT '',
               exclude_companies TEXT NOT NULL DEFAULT '',
+              tag_blacklist TEXT NOT NULL DEFAULT '',
               max_total INTEGER NOT NULL DEFAULT 30,
               daily_cap INTEGER NOT NULL DEFAULT 30,
               interval_min_ms INTEGER NOT NULL DEFAULT 8000,
@@ -268,6 +270,8 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
         if (oldVersion < 9) ensureAutomationComponentFlow(db)
         if (oldVersion < 11) ensureConversationFollowUpExcluded(db)
         if (oldVersion < 12) ensureTaskPinned(db)
+        if (oldVersion < 13) ensureTaskTagBlacklist(db)
+        if (oldVersion < 14) ensureConversationPlatformTimeText(db)
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN filter_profile_id INTEGER NOT NULL DEFAULT 0")
             createFilterProfiles(db)
@@ -352,6 +356,34 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "jobma
         }
         if (!hasColumn) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    private fun ensureTaskTagBlacklist(db: SQLiteDatabase) {
+        val hasColumn = db.rawQuery("PRAGMA table_info(tasks)", null).use { c ->
+            var found = false
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == "tag_blacklist") found = true
+            }
+            found
+        }
+        if (!hasColumn) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN tag_blacklist TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    private fun ensureConversationPlatformTimeText(db: SQLiteDatabase) {
+        val hasColumn = db.rawQuery("PRAGMA table_info(conversations)", null).use { c ->
+            var found = false
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == "platform_time_text") found = true
+            }
+            found
+        }
+        if (!hasColumn) {
+            db.execSQL("ALTER TABLE conversations ADD COLUMN platform_time_text TEXT NOT NULL DEFAULT ''")
         }
     }
 }
